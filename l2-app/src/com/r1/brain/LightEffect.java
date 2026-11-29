@@ -6,7 +6,7 @@ package com.r1.brain;
  * <p>{@link #value()} 是发给 L1 的协议值，必须与 L1 里
  * {@code com.phicomm.speaker.device.bridge.Bridge#applyLight(String)} 的 switch 保持一致。
  * L1 与 L2 分开编译、不共享代码，所以这边改值必须同步改 L1 并重新打包
- * （见 docs/07-protocol.md §4.1）。
+ * （见 docs/01-architecture.md 的协议表）。
  *
  * <p>注意：原厂 {@code PhicommLightController} 只暴露这几个预置效果，没有任意 RGB 接口。
  *

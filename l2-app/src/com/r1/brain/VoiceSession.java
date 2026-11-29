@@ -91,7 +91,7 @@ public final class VoiceSession {
 
     public VoiceSession(Context ctx) {
         this.ctx = ctx.getApplicationContext();
-        // 常亮效果从设备偏好恢复（docs/25 D4）：重启/换浏览器都一致。
+        // 待机灯效从设备偏好恢复：重启/换浏览器都一致。
         // Config 已把非法值归一为 off，这里再做一次兜底，避免内存构造出非枚举值。
         LightEffect saved = LightEffect.of(Config.load(this.ctx).lightEffect);
         this.ambient = saved == null ? LightEffect.OFF : saved;

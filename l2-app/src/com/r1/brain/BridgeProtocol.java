@@ -5,7 +5,7 @@ package com.r1.brain;
  *
  * <p>这些字符串是**跨进程协议**：L1（原厂包内的桥）与 L2 各自编译、各写一份，
  * 谁都不能引用对方的类。所以两边的值必须逐字一致，改一处就两端一起改，
- * 并同步 docs/07-protocol.md。
+ * 并同步 docs/01-architecture.md 的协议表。
  *
  * <p>把字面量收敛到这里，至少保证 L2 内部只有一份真相：
  * {@link BridgeReceiver} 与 {@link L1Bridge} 不再各自写 {@code "com.r1.bridge"}。

@@ -105,7 +105,7 @@ public class Config {
      * 语音识别来源：{@code self} = 自建 ASR 网关（走 asrUrl）。
      *
      * <p>默认必须是 {@code self}：原厂云端（aios-home.hivoice.cn）已于 2026-11 停止服务，
-     * 退回 {@code native} 等于没有语音输入。见 docs/24-self-hosted-asr.md。
+     * 退回 {@code native} 等于没有语音输入。见 docs/22-call-chains.md 的 ASR 章节。
      */
     public String asrEngine = "self";
     /** ASR 网关根地址（整合网关：/v1/asr/transcribe，16k/16bit/单声道，单次 ≤60 秒）。 */
@@ -145,7 +145,7 @@ public class Config {
      *
      * <p>默认 off：扫描/呼吸灯是语音轮里的临时状态，不能当成开机常亮（会一直亮着扰民）。
      * 读写统一经过 {@link #validLightEffect(String)}，非法值回落 off、不下发给 L1。
-     * 偏好属于设备而非浏览器，所以存 SP 而不是 localStorage（docs/25 D4）。
+     * 偏好属于设备而非浏览器，所以存 SP 而不是 localStorage（灯环待机偏好）。
      */
     public String lightEffect = LightEffect.OFF.value();
 
@@ -437,7 +437,7 @@ public class Config {
         }
 
         // 语音识别来源：设置页提交的 asrEngine/asrUrl 必须落库。
-        // 曾经漏掉这两个字段，导致选了「自建 ASR」也被静默丢弃，见 docs/24-self-hosted-asr.md。
+        // 曾经漏掉这两个字段，导致选了「自建 ASR」也被静默丢弃，见 docs/22-call-chains.md。
         if (o.has("asrEngine")) {
             asrEngine = "self".equals(o.optString("asrEngine", asrEngine)) ? "self" : "native";
         }

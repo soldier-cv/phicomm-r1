@@ -3,7 +3,7 @@
 # 用途：把 l1/src 下我们自己写的 bridge 类，注入原厂 com.phicomm.speaker.device 包，
 #       再用 Janus 套壳，产出一个「原厂签名 + 我们的代码」的 APK。
 #
-# 原理（见 docs/19-r1-architecture-and-l1-build.md）：
+# 原理（见 docs/01-architecture.md）：
 #   · 安装：PackageManager 只校验 zip，签名来自原厂 APK → 能覆盖系统应用
 #   · 运行：ART 只看文件开头的 dex 魔数 → 执行我们前置的完整 DEX
 #   · 因此前置 DEX 必须包含「原厂全部类 + 我们的类」，zip 部分一个字节都不能动

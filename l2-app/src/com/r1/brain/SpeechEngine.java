@@ -34,7 +34,7 @@ import java.util.concurrent.TimeUnit;
 /**
  * HTTP TTS 语音合成与播报引擎：请求兼容 /v1/audio/speech 音频流 → 本地缓存 → 分句有序播放。
  *
- * <p>长文本处理（对应 docs/05-voice.md §4）：
+ * <p>长文本处理（对应 docs/22-call-chains.md 的 TTS 章节）：
  * <ol>
  *   <li>按 。！？；换行 分句，单句超过 60 字再按 ，、 切；</li>
  *   <li>首句立刻合成，其余最多 3 路并发；</li>

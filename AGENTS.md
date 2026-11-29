@@ -67,9 +67,8 @@
 - **设备端静默安装假成功**：`pm install` 成功前如果旧进程还在运行，可能并未卸载旧 APK 内存镜像；安装前必须显式 `am force-stop com.r1.brain`。
 - **场景性排障手册索引**：详细硬件排障、语音调用链路图与完整测试矩阵下沉至以下文档，不在此赘述：
   - 排障手册：`.agents/skills/r1-dev/SKILL.md`
-  - 部署与瘦身：`docs/20-device-ops.md`
+  - 部署、瘦身、自检矩阵与排障：`docs/20-device-ops.md`
   - 调用链路表：`docs/22-call-chains.md`
-  - 测试矩阵：`docs/23-testing.md`
 
 ## 5. 需求台账 / 决策日志
 - `2026-10-31`：完成 L1/L2/L3 三层解耦架构落地，确定 8686 端口与黑金微光视觉风格。

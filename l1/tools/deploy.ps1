@@ -1,7 +1,7 @@
 # L1 部署脚本：分片推送 → 设备端拼装 → 本地安装
 #
 # 为什么不用 adb install / adb push 一次性传 31MB：
-#   这台音箱的 adbd 在长连接上不稳定（docs/11-troubleshooting.md §1），
+#   这台音箱的 adbd 在长连接上不稳定（docs/20-device-ops.md 排障章），
 #   31MB @ 0.2MB/s 要传 2~7 分钟，中途一断宿主端就无限 "waiting for device"。
 #   所以改成：4MB 一片，每片最多重试 3 次，断了大不了重传那一片。
 #

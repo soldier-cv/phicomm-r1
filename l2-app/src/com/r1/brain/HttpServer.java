@@ -798,7 +798,7 @@ public class HttpServer {
                 return;
             }
             MainService svc = MainService.get();
-            // 点选即生效并记为待机灯效（docs/25 D9）：不再有「预览 → 设为常亮」两步。
+            // 点选即生效并记为待机灯效：不再有「预览 → 设为常亮」两步。
             // 旧客户端带的 preview=1 也按一次正常设置处理，避免它点了灯却永远不生效。
             boolean ok = svc != null ? svc.session().setAmbient(effect) : L1Bridge.sendLight(ctx, effect);
             r.put("ok", ok);

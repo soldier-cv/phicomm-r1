@@ -1,424 +1,351 @@
-# 设备部署与运维
+# 设备部署、验收与运维 Runbook
 
-> 本文替代一切"一键脚本"。**每条命令后面都写了期望输出**——照着做，能对得上就是对的。
-> 文中所有结论都在 2026-10-31 的真机上跑过，未验证的内容会明确标「未验证」。
-> 最后更新：2026-10-31
+> 唯一权威操作手册。每条命令后附期望输出——照做能对上即为正确。
+> 原则：本地/构建期能发现的问题绝不留到设备；上机只查必须上机才能看到的东西。
+> 安全红线见 `AGENTS.md` §2，开工/收工见 `AGENTS.md` §10。本文只保留可执行事实。
 
----
+## 0. 环境与路径事实
 
-## 两条路，按需选择
+| 项 | 值 |
+|---|---|
+| 硬件 / 系统 | RK3229，armv7；Android 5.1.1（API 22），内存 512MB，可用约 10~25MB |
+| L2 业务 App | `com.r1.brain`，数据 `/data/data/com.r1.brain/`，配置 `shared_prefs/r1_config.xml` |
+| 端口 | L2 HTTP/控制台 `8686`；adbd 调试 `5555` |
+| 控制台 | 桌面 `http://<IP>:8686/desktop/home.html`；移动 `http://<IP>:8686/mobile/home.html` |
+| 原厂底包 | `/system/app/Unisound/Unisound.apk`（只读，禁止修改） |
+| 现役 L1 | `/data/app/com.phicomm.speaker.device-*/base.apk`（Janus 桥，约 31MB） |
+| 关键路径 | 播放器 `/system/app/EchoService/EchoService.apk`；四麦配置 `/system/usr/uni_4mic_config/` |
+| 临时目录 | `/data/local/tmp/`（用完即清，勿留大文件） |
+| 语音链数据 | `/data/data/com.phicomm.speaker.device/files/`（`run-as` 可读） |
+| 依赖真源 | ASR 自建网关 `http://<网关IP>:8710`（原厂云知声已下线）；天气和风 Host 优先、`wttr.in` HTTP 兜底 |
+| 客户交付 | `一键安装包/一键安装.bat` |
 
-| | 路径 A · 只想用 | 路径 B · 想动手 |
-|---|---|---|
-| 适用 | 不想动系统里的任何包 | 愿意 clone 仓库自己构建 |
-| 需要 | 两个 APK | JDK + Android SDK + Python + Node |
-| 装什么 | L2（必需）、L1（可选，语音唤醒） | 同左，另外可做系统瘦身 |
-| 风险 | 低，随时 `pm uninstall` 退回 | 中，涉及顶替原厂包 |
+**禁止事项**
 
----
+- 改 `/system`；`adb root`（user 版 adbd 未编 `ALLOW_ADBD_ROOT`）；刷固件 / 动 recovery。
+- `adb install`（见 §1.2）；连续轰炸 `pm` 命令；裸 `pm uninstall` 删系统包（用 `--user 0 -k`，见 §2）。
+- `/data/local/tmp` 留大文件（`/data` 仅余约 708MB）；测试音量 100%（夜间 ≤15%、白天 ≤20% 封顶）。
+- 不要升级 Android：麦克风阵列与唤醒链依赖斐讯定制 HAL（`libuni4michal.so`、`ISysPrivate`），无通用 ROM、无刷机通道。
 
-# 路径 A · 用现成 APK 刷入
+## 1. 安装
 
-## A1. 两个包分别是什么
+### 1.1 客户路径：一键安装包
 
-| 包 | 作用 | 大小 | 必需吗 |
-|---|---|---:|---|
-| `r1brain.apk`（L2） | 业务 App：控制台网页、大模型对话、TTS、音乐、闹钟。**普通应用** | ≈ 270 KB | **必需** |
-| `r1brain-l1.apk`（L1） | 顶替 `com.phicomm.speaker.device`，保留原厂唤醒/ASR/灯环，把识别文本转发给 L2 | ≈ 31 MB | 可选（装了才有语音唤醒） |
+双击 `一键安装包/一键安装.bat`，自动完成连接、推包与安装。只装业务 App（L2 必需），L1 可选（装了才有语音唤醒）；风险低，随时可 `pm uninstall` 退回。
 
-> L1 会**顶替原厂包**。它用的是原厂平台签名（Janus 方式），所以能直接覆盖系统应用；
-> 卸载后自动回落到 `/system/app/Unisound` 的原厂版本。
+### 1.2 开发者路径：push + 设备端 pm install（绝不用 adb install）
 
-## A2. 连接设备
+`adb install` 是「推送+安装+等结果」长连接，这台机器 adbd 在长连接上会挂，宿主机进入无限 `waiting for device`（文件其实已传完）。统一用两步法。
 
 ```powershell
-adb connect <音箱IP>:5555
-adb devices
+adb connect <IP>:5555
+adb devices                      # 期望：<IP>:5555    device
 ```
 
-期望：`<音箱IP>:5555    device`
+IP 由 DHCP 分配会变；找不到就按 MAC 查路由器，或扫 8686 端口（§8.3）。
 
-> IP 会变（DHCP）。找不到就在路由器后台按 MAC `<音箱MAC>` 查，
-> 或者扫本机网段的 8686 端口（L2 的控制台端口）。
-
-## A3. 安装（两步，不要用 `adb install`）
+安装 L2：
 
 ```powershell
-# ① 先停进程：进程还在跑时，pm 可能报 Success 却没真正换掉 APK（实测踩过）
-adb -s <IP>:5555 shell "am force-stop com.r1.brain"
-
-# ② 推包
-adb -s <IP>:5555 push r1brain.apk /data/local/tmp/r1brain.apk
-
-# ③ 设备端后台安装（adbd 不稳，后台跑完再读日志）
-adb -s <IP>:5555 shell "cd /data/local/tmp && nohup sh -c 'pm install -r /data/local/tmp/r1brain.apk > /data/local/tmp/i.log 2>&1' >/dev/null 2>&1 &"
+adb -s <IP>:5555 shell "am force-stop com.r1.brain"          # ① 进程活着时报 Success 却可能没换包
+adb -s <IP>:5555 push r1brain.apk /data/local/tmp/r1brain.apk # ② 推包
+adb -s <IP>:5555 shell "cd /data/local/tmp && nohup sh -c 'pm install -r /data/local/tmp/r1brain.apk > /data/local/tmp/i.log 2>&1' >/dev/null 2>&1 &" # ③ 设备端后台安装
+# 等 15 秒
+adb -s <IP>:5555 shell "cat /data/local/tmp/i.log"          # 期望：pkg: ... + Success
+adb -s <IP>:5555 shell "ls -l /data/app/com.r1.brain-*/base.apk" # 期望：时间戳是刚才，大小与构建产物一致
 ```
 
-等 15 秒：
+安装 L1（约 31MB，等 45 秒）：
 
 ```powershell
-adb -s <IP>:5555 shell "cat /data/local/tmp/i.log"
-```
-
-期望：`pkg: /data/local/tmp/r1brain.apk` + `Success`
-
-**再核对一次包真的换了**（只看 Success 不够）：
-
-```powershell
-adb -s <IP>:5555 shell "ls -l /data/app/com.r1.brain-*/base.apk"
-```
-
-期望：时间戳是刚才，大小与 `l2-app/build/r1brain.apk` 一致。
-
-L1 同理，把文件名换成 `r1brain-l1.apk`，**等 45 秒**（31 MB）：
-
-```powershell
+adb -s <IP>:5555 shell "am force-stop com.phicomm.speaker.device"
 adb -s <IP>:5555 push r1brain-l1.apk /data/local/tmp/r1brain-l1.apk
 adb -s <IP>:5555 shell "cd /data/local/tmp && nohup sh -c 'pm install -r /data/local/tmp/r1brain-l1.apk > /data/local/tmp/l1.log 2>&1' >/dev/null 2>&1 &"
-# 等 45 秒后
-adb -s <IP>:5555 shell "cat /data/local/tmp/l1.log"
-
-> ⚠️ 装完 L1 后**原厂进程有时不会自启**（实测 2026-11-04 23:57：`pm install` 报 Success，
-> 但 `ps` 里已经看不到 `com.phicomm.speaker.device`，表现是完全唤不醒）。补一条：
->
-> ```bash
-> adb -s <IP>:5555 shell "am start -n com.phicomm.speaker.device/.ui.MainActivity"
-> ```
->
-> 起来后再看 `R1BRIDGE` 日志里的 `engine attached:`，以及 `/api/v1/status` 的 `l1:true`。
-
+adb -s <IP>:5555 shell "cat /data/local/tmp/l1.log"          # 期望：Success
+adb -s <IP>:5555 shell "am start -n com.phicomm.speaker.device/.ui.MainActivity" # 装完进程有时不自启，补一条
 ```
 
-> ⚠️ **不要用 `adb install`**：在这台机器上它会刷几千行 `waiting for device` 直到超时。
-> 原因是 adbd 在长连接上会挂。实测四次，四次都卡。
+再确认 `R1BRIDGE` 出现 `engine attached:` 且 `/api/v1/status` 返回 `l1:true`。
 
-## A4. 启动并验收
+> 链路抖动/跨网段大文件传不动时用分片重传：`pwsh -File .\tools\upload-apk.ps1 -Apk .\l1\build\r1brain-l1.apk -Target <IP> -Token <控制台令牌>`（1MB 分块、每块重试）；L1 另有 `l1/tools/deploy.ps1`（4MB 分片 + 设备端 md5 校验）。
+
+### 1.3 构建
+
+```powershell
+node web/build-pages.js                                       # 8 页 + CSS，同步至 l2-app/assets
+node web/verify-pages.js
+node web/verify-css.js
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\l2-app\build.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\l1\build.ps1
+```
+
+L2 流水线：`javac → d8 → aapt2 link → 资源条目名规范化 → 塞 classes.dex → zipalign → apksigner`。期望末尾：
+
+```
+[6/6] 签名
+产物: ...\l2-app\build\r1brain.apk  (约 260~273 KB)
+已同步至一键安装包: ...\apps\r1brain.apk
+```
+
+工具版本 `build-tools/36.0.0`、`platforms/android-36/android.jar`。L1 五项自检全过：dex 头 `dex\n035`、`file_size` 一致、Adler32+SHA-1、zip 可解包 134 条目、条目与底包逐字节一致。
+
+### 1.4 启动与首次配置
 
 ```powershell
 adb -s <IP>:5555 shell "am startservice -n com.r1.brain/.MainService"
 adb -s <IP>:5555 shell "am start -n com.phicomm.speaker.device/.ui.MainActivity"
 ```
 
-三条验收命令：
+浏览器打开 `http://<IP>:8686/`，首次访问不需要令牌。按需填写：
 
-```powershell
-# ① L2 自检（浏览器或 curl 都行）
-curl "http://<IP>:8686/api/v1/status"
-```
-
-期望 JSON 里：`"ok":true`、`"version":"0.4.0"`、`"l1":true`、`"authRequired":false`
-
-```powershell
-# ② L1 桥活着
-adb -s <IP>:5555 logcat -d -s R1BRIDGE:V
-```
-
-期望：`L1 bridge ready, ver=2` 以及紧接着的 `cmd receiver registered: com.r1.bridge.cmd`
-
-```powershell
-# ③ 没有崩溃
-adb -s <IP>:5555 logcat -d | Select-String "FATAL EXCEPTION"
-```
-
-期望：**无输出**
-
-## A5. 打开控制台配置
-
-```
-http://<IP>:8686/
-```
-
-**首次访问不需要令牌。** 按需填：
-
-| 配置 | 字段 | 备注 |
+| 配置 | 字段 | 约束 |
 |---|---|---|
-| 大模型 | 接口地址 / API Key / 模型 | OpenAI 兼容 `/chat/completions`。别用 GLM-4.7（实测 27~68 秒） |
-| 语音合成 | 端点 / Key / 模型 / 音色 | OpenAI 兼容 `/v1/audio/speech`；`grok-tts` 不能写成 `x/grok-tts` |
-| 天气 | 城市 / 和风 Key / 和风 API Host | 不填 Key 走免 Key 通道；新账号必须填自己的 API Host |
+| 大模型 | 地址 / Key / 模型 | OpenAI 兼容 `/chat/completions`；避免高延迟模型 |
+| 语音合成 | 端点 / Key / 模型 / 音色 | OpenAI 兼容 `/v1/audio/speech`；端点为 `grok-tts` 非 `x/grok-tts` |
+| 天气 | 城市 / 和风 Key / Host | 不填 Key 走免 Key；新账号必须填自己的 Host |
 
-配完后到「设置 → 访问令牌」设一个令牌（**暴露到公网前必须设**）。
-设置页还能「导出配置 JSON」，把含 Key 的完整配置存成文件，换机时再导入。
+暴露公网前到「设置 → 访问令牌」设令牌；设置页可「导出配置 JSON」备份，换机导入。
 
-## A5.1 验收：云音乐 / 灯环 / 本地意图
+## 2. 设备瘦身与恢复
 
-装完包以后，这三条能把「新功能到底通没通」一次验完。
+判据：`MemFree` 低不是内存紧张（Android 当缓存用），真判据是有无 `am_kill`。
 
-**① 云音乐搜索（免登录也能搜）**
+可卸载（对原厂 smali 全量搜索，主程序引用数 0）：
 
-```powershell
-curl "http://<IP>:8686/api/v1/music/search?source=netease&q=%E5%91%A8%E6%9D%B0%E4%BC%A6"
-curl "http://<IP>:8686/api/v1/music/search?source=qq&q=jay"
-```
+| 包 | 占用 | 作用 |
+|---|---:|---|
+| `com.phicomm.speaker.otaservice` | 30MB | 固件轮询/安装，服务器已 NXDOMAIN，可覆盖 L1 |
+| `com.phicomm.speaker.systemtool` | 64MB | 定位+MQTT+下载+监控，服务器已下线 |
+| `com.phicomm.speaker.bugreport` | 31MB | 遥测 |
+| `com.phicomm.speaker.exceptionreporter` | 24MB | 异常上报 |
+| `com.phicomm.speaker.productiontest` | 25MB | 产测，正常用不到 |
 
-期望：`"ok":true`，`"list"` 里 4~20 条，每条有 `id` / `name` / `artist`。
+不能卸载：`com.phicomm.speaker.device`（唤醒/ASR/TTS/灯环）、`com.phicomm.speaker.player`（DLNA+AirPlay）、`com.phicomm.speaker.airskill`（AirPlay 辅助）、`com.phicomm.speaker.netctl`（配网）、`com.android.bluetooth`（蓝牙音箱）。
 
-**② 播放（免版权曲目可直接播；VIP 曲目要登录）**
-
-```powershell
-curl -X POST "http://<IP>:8686/api/v1/music/play" -H "Content-Type: application/json" `
-     -d '{"source":"netease","id":"5257138","title":"稻香"}'
-curl "http://<IP>:8686/api/v1/player"
-```
-
-期望：第一条 `"ok":true` 且带 `"url":"http://m70x.music.126.net/..."`；
-第二条 `"playing":true`。若返回「拿不到播放地址」，说明这首要会员——
-到音乐页点「粘贴 Cookie 登录」，把 `music.163.com` 的 Cookie 整段贴进去再试。
-
-QQ 音乐同理，Cookie 里必须有 `uin` 和 `qm_keyst`，否则 vkey 取不到地址（`result=104003`）。
-
-**③ 灯环**
-
-```powershell
-curl "http://<IP>:8686/api/v1/l1/light?mode=loading"
-curl "http://<IP>:8686/api/v1/l1/light?mode=off"
-```
-
-期望：`{"ok":true,"mode":"loading","l1":true}`，**音箱顶部灯环同时变成呼吸效果**；
-`off` 后灯环熄灭。同时 `adb logcat -s R1BRIDGE:V` 里能看到 `light -> loading`。
-
-**④ 本地意图（不花 token）**
-
-```powershell
-curl -X POST "http://<IP>:8686/api/v1/chat" -H "Content-Type: application/json" `
-     -d '{"text":"二十分钟后提醒我喝水"}'
-curl -X POST "http://<IP>:8686/api/v1/chat" -H "Content-Type: application/json" `
-     -d '{"text":"放一首七里香"}'
-```
-
-期望：前者回「好的，20 分钟后提醒你。」且 `GET /api/v1/config` 的 `alarms` 多一条 `once:true`；
-后者回「正在为你播放…」并把播放地址交给播放器（`/api/v1/player` 变 `playing`）。
-
-## A6. 卸载（完整回退）
-
-```powershell
-# 只退 L2，不影响原厂语音
-adb -s <IP>:5555 shell pm uninstall com.r1.brain
-
-# 退 L1，自动回落到 /system/app/Unisound 的原厂版本
-adb -s <IP>:5555 shell pm uninstall com.phicomm.speaker.device
-```
-
-> 退回原厂后**唤醒会失效**（原厂三道闸门要连已下线的服务器才放行）。
-> 这是原厂状态，不是弄坏了。
-
----
-
-# 路径 B · 自己构建
-
-## B1. 环境
-
-| 依赖 | 版本 | 用途 |
-|---|---|---|
-| JDK | 17+（实测 21） | javac / d8 / apksigner |
-| Android SDK | `platforms/android-34`、`build-tools/36.0.0` | android.jar / d8 / aapt2 |
-| Python | 3.8+ | Janus 打包与自检 |
-| Node.js | 16+ | 构建前端页面 |
-
-smali/baksmali 工具链**已在仓库里**（`l1/tools/jars/`），无需另外下载。
-
-## B2. 构建 L2
-
-```powershell
-pwsh -File .\l2-app\build.ps1
-```
-
-期望最后几行：
-
-```
-[6/6] 签名
-产物: ...\l2-app\build\r1brain.apk  (273.2 KB)
-已同步至一键安装包: ...\apps\r1brain.apk
-```
-
-## B3. 构建 L1
-
-```powershell
-pwsh -File .\l1\build.ps1
-```
-
-期望五条自检全过：
-
-```
-[ok] 文件头 dex\n035
-[ok] file_size=...
-[ok] Adler32 + SHA-1
-[ok] zip 可解包，134 个条目
-[ok] 134 个条目与底包逐字节一致（签名区域未改动）
-```
-
-产物 `l1\build\r1brain-l1.apk` ≈ 31 MB。
-
-> 构建过程做了两件事（都可验证）：
-> 1. 用 `l1/vendor/Unisound_original.apk` 做底包，**SHA-256 校验**（不是这个文件就拒绝构建）
-> 2. 注入我们的桥后重新组装 DEX、Janus 套壳，zip 部分零改动 → 签名保持有效
-
-## B4. 安装
-
-同 **A3**。网络差时用分片上传：
-
-```powershell
-pwsh -File .\tools\upload-apk.ps1 -Apk .\l1\build\r1brain-l1.apk -Target <IP> -Token <控制台令牌>
-```
-
-（该脚本按 1 MB 分块、每块重试，适合链路抖动的情况；已验证可用。）
-
----
-
-# 可选 · 系统瘦身
-
-> 这不是必须的。设备裸机可用内存约 5 MB，但 `MemFree` 低不等于内存紧张——
-> 判据是**有没有进程被低内存杀掉**（`am_kill`）。
-> 实测卸载下面 5 个包后：RSS 合计 824 MB → 673 MB，`am_kill` 从有变无。
-
-## C1. 可以卸载的包
-
-| 包 | 卸载前占用 | 它是什么 | 为什么可以删 |
-|---|---:|---|---|
-| `com.phicomm.speaker.otaservice` | 30 MB | 向 `home.phicomm.com` 轮询固件，**能下载并安装整包** | 服务器已 NXDOMAIN；存在覆盖我们 L1 的能力 |
-| `com.phicomm.speaker.systemtool` | 64 MB | 百度定位 + MQTT + 下载 + BLE/存储监控 | 远程运维通道，服务器全下线 |
-| `com.phicomm.speaker.bugreport` | 31 MB | 上报绑定/播放/配网/唤醒词/音量等 | 纯遥测 |
-| `com.phicomm.speaker.exceptionreporter` | 24 MB | 异常上报 | 纯遥测 |
-| `com.phicomm.speaker.productiontest` | 25 MB | 产测（老化测试） | 正常使用用不到 |
-
-**依赖检查（可复现）**：对原厂 smali 全量搜索这 5 个包名，主程序引用数为 **0**。
-
-## C2. 不能卸载的
-
-| 包 | 原因 |
-|---|---|
-| `com.phicomm.speaker.device` | 唤醒 / ASR / TTS / 灯环 / 定位 |
-| `com.phicomm.speaker.player`（4 个进程） | **DLNA + AirPlay 靠它**，删了投屏就没了 |
-| `com.phicomm.speaker.airskill` | AirPlay 辅助 |
-| `com.phicomm.speaker.netctl` | 配网；删了以后改 WiFi 只能靠 adb |
-| `com.android.bluetooth` | 当蓝牙音箱用 |
-
-## C3. 卸载命令
+卸载：
 
 ```powershell
 adb -s <IP>:5555 shell "cd /data/local/tmp && nohup sh -c 'pm uninstall --user 0 -k com.phicomm.speaker.otaservice > u.log 2>&1' >/dev/null 2>&1 &"
-adb -s <IP>:5555 shell "cat /data/local/tmp/u.log"
+adb -s <IP>:5555 shell "cat /data/local/tmp/u.log"                                  # 期望：Success
+adb -s <IP>:5555 shell "dumpsys package com.phicomm.speaker.otaservice | grep 'User 0'" # 期望：installed=false
 ```
 
-期望：`Success`
+`-k` 保留数据；这些包带 `PERSISTENT`，重启后进程才真正消失。
 
-验证：
-
-```powershell
-adb -s <IP>:5555 shell "dumpsys package com.phicomm.speaker.otaservice | grep 'User 0'"
-```
-
-期望：`installed=false`
-
-> `-k` 保留数据目录。重启后进程才会真正消失（这些包带 `PERSISTENT`）。
-
-## C4. 恢复命令
+恢复：
 
 ```powershell
 adb -s <IP>:5555 shell "pm install -r /system/app/OtaService/OtaService.apk"
 ```
 
-对应关系：
+包名 → 路径：`otaservice`→`/system/app/OtaService/OtaService.apk`，`systemtool`→`/system/app/SystemTool/SystemTool.apk`，`bugreport`→`/system/app/BugReport/BugReport.apk`，`exceptionreporter`→`/system/app/ExceptionReporter/ExceptionReporter.apk`，`productiontest`→`/system/app/ProductionTest/ProductionTest.apk`。
 
-| 包 | 系统路径 |
-|---|---|
-| `com.phicomm.speaker.otaservice` | `/system/app/OtaService/OtaService.apk` |
-| `com.phicomm.speaker.systemtool` | `/system/app/SystemTool/SystemTool.apk` |
-| `com.phicomm.speaker.bugreport` | `/system/app/BugReport/BugReport.apk` |
-| `com.phicomm.speaker.exceptionreporter` | `/system/app/ExceptionReporter/ExceptionReporter.apk` |
-| `com.phicomm.speaker.productiontest` | `/system/app/ProductionTest/ProductionTest.apk` |
-
-**期望输出是 `INSTALL_FAILED_DEXOPT`——这是正常的，不要被吓到。**
-
-原因：这些系统包是「APK 只有清单 + 代码在 `arm/*.odex`」的预编译形态，
-`pm install` 找不到 `classes.dex` 所以报 DEXOPT 失败；但包状态会恢复：
+**期望 `INSTALL_FAILED_DEXOPT`——正常，不是失败**：这些系统包是「清单在 APK、代码在 `arm/*.odex`」预编译形态，`pm install` 找不到 `classes.dex` 故报 DEXOPT，但包状态恢复。验证：
 
 ```powershell
 adb -s <IP>:5555 shell "dumpsys package com.phicomm.speaker.productiontest | grep 'User 0'"
+# 期望：installed=true，codePath=/system/app/ProductionTest（沿用原 odex）
 ```
 
-期望：`installed=true`，且 `codePath=/system/app/ProductionTest`（回到系统路径，沿用原 odex）。
+> 不要把这些包「替换成空壳」：无 `classes.dex`→Janus 前置报 DEXOPT，往 zip 加 `classes.dex`→UNEXPECTED_EXCEPTION，重签缺平台私钥。只有卸载或不动。
+> `home.phicomm.com`、`dev.home.phiwifi.com`、`r1feedback.phicomm.com` 均 NXDOMAIN，改 DNS 无收益且需常开服务；唯一风险是域名被抢注，彻底消除只能卸载。
 
-实测：按上述流程「卸载 → 装回 → 启动服务」全程通过，进程能正常起来。
+## 3. 回退原厂包
 
-## C5. 为什么不能"替换成空壳"（已验证的死路）
-
-试图保留包名、只把实现换成空壳（`sysapps/` 里有完整的空壳工程与日志），结论是**做不到**：
-
-```
-APK 里没有 classes.dex
-  → Janus 前置 DEX        → INSTALL_FAILED_DEXOPT
-  → 往 zip 里加 classes.dex → INSTALL_PARSE_FAILED_UNEXPECTED_EXCEPTION
-  → 重新签名               → 需要斐讯平台私钥（没有，见 09-decisions D-02）
+```powershell
+adb -s <IP>:5555 shell pm uninstall com.r1.brain               # 只退 L2，不影响原厂语音
+adb -s <IP>:5555 shell "cd /data/local/tmp && nohup sh -c 'pm uninstall com.phicomm.speaker.device > /data/local/tmp/u.log 2>&1' >/dev/null 2>&1 &"
+sleep 10; adb -s <IP>:5555 shell "cat /data/local/tmp/u.log"   # 期望：Success
+adb -s <IP>:5555 shell reboot
 ```
 
-所以对这几个包只有两个选项：**卸载** 或 **不动**。
+卸载 data 分区覆盖版本后自动回落到 `/system/app/Unisound`。**回退后语音助手叫不动了**——原厂三道闸门（未绑定/无网络/待升级）都要连已下线服务器，属原厂状态非损坏。
 
-## C6. 关于"换域名"挡住它们
+> 未被动过的原厂机上，重签 L1 与出厂签名不同，直接 `pm install -r` 报 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`：先卸载 data 分区覆盖版本回落到 `/system` 原厂包，再装 L1。L2 怎么坏都不影响原厂语音——这是分层的意义。
 
-实测这几个域名**已经全死了**：
+## 4. 验收清单与冒烟测试
 
-```
-home.phicomm.com        → NXDOMAIN
-dev.home.phiwifi.com    → NXDOMAIN
-r1feedback.phicomm.com  → NXDOMAIN
-p.to                    → 活的，但 /otaupgrade/update.zip → 404
-```
+部署后应全部成立：
 
-也就是说它们现在**连不上任何服务器**，改 DNS 不会带来额外收益，
-反而要引入一台常开的 DNS 服务（PC 一关音箱就断网），不划算。
-
-> 唯一值得警惕的是**域名将来被抢注**——那时这些残留 App 会主动去连新主人。
-> 想彻底消除这个风险，只能卸载（C3）。
-
----
-
-# 已知坑（都是实测踩出来的）
-
-| 症状 | 原因 | 处理 |
-|---|---|---|
-| `adb install` 刷屏 `waiting for device` | adbd 在长连接上会挂 | 用 A3 的两步法（push + 设备端 `pm install`） |
-| `adb connect` 成功但 `device offline`，5555 端口能连 | adbd 假死 | **断电重插**，无其它办法 |
-| 命令返回 `error: closed` | 连接被掐断，结果丢了 | 把命令丢设备端后台跑，结果写文件，再 `cat` |
-| `adb push` 大文件中途 EOF | 链路抖动（跨网段时尤其严重） | 用 `tools/upload-apk.ps1` 分片重传 |
-| 网页 404「没有这个接口」 | aapt2 在 Windows 上把资源名写成反斜杠 | 构建脚本已加规范化（`[3.5/6]`），重建即修复 |
-| 原厂 App 反复崩 `FATAL EXCEPTION: MqttTransportChannel` | Paho 静态初始化失败 | L1 已把 `MqttTransportChannel.createChannel` 置空 |
-| 上传 APK 报「文件上传中断」 | 写 `/data/local/tmp` 被拒（EACCES） | 已改到应用外部目录 + 分块续传 |
-| 装大包超时 | `pm install` 被 15 秒看门狗杀掉 | 已改 180 秒 |
-| `MemFree` 只剩几 MB | Android 把空闲内存当缓存用，属正常 | 看 `am_kill` 次数，不看 MemFree |
-| 跨网段时传输极慢（14 KB/s） | 中间隔了一层路由/NAT，RTT 200ms、丢包 10% | 把电脑和音箱放同一网段 |
-
----
-
-# 验收清单（逐条打勾）
-
-部署完成后，这些都应该成立：
-
-- [ ] `adb devices` 能看到 `<IP>:5555  device`
-- [ ] `pm install` 日志里是 `Success`
-- [ ] `curl http://<IP>:8686/api/v1/status` 返回 `"ok":true`
-- [ ] 同上返回 `"l1":true`（装了 L1 才有）
+- [ ] `adb devices` 有 `<IP>:5555  device`
+- [ ] `pm install` 日志是 `Success`
+- [ ] `curl -s http://<IP>:8686/api/v1/status` 返回 `"ok":true`、`"l1":true`（装了 L1 才有）
+- [ ] `curl -sI http://<IP>:8686/favicon.ico` 返回 200
 - [ ] `http://<IP>:8686/desktop/home.html` 返回 200
-- [ ] `logcat -s R1BRIDGE:V` 有 `L1 bridge ready`
-- [ ] `logcat` 里没有 `FATAL EXCEPTION`
+- [ ] `logcat -d -s R1BRIDGE:V` 有 `L1 bridge ready, ver=2`
+- [ ] `logcat -d` 无 `FATAL EXCEPTION`
 - [ ] 说「小讯小讯」有唤醒反应
-- [ ] 控制台配好大模型后，输入文字能得到回复
+- [ ] 配好大模型后输入文字能得回复
 
----
+每次部署后必跑：
 
-# 设备档案（一台实测机）
-
-```
-型号      rk322x-box / Phicomm_R1_E235
-系统      Android 5.1.1 (API 22)，armv7（ABI 被混淆成 armeabi-v7a）
-内存      512 MB 物理（MemTotal ≈ 490 MB）
-存储      eMMC 7.6 GB（9 个分区，无 by-name 映射）
-MAC       <音箱MAC>
-签名      原厂平台证书 SHA-256
-          34:A2:D2:FE:89:96:56:AF:5D:F3:FB:F6:8E:80:54:77:
-          B3:DF:37:08:CA:65:C8:42:BA:EC:2D:E8:E5:78:BC:33
+```powershell
+curl -s http://<IP>:8686/api/v1/status
+curl -sI http://<IP>:8686/favicon.ico
+curl -s -X POST http://<IP>:8686/api/v1/chat -d '{"text":"现在几点"}' -H "Content-Type: application/json"
 ```
 
-**不要尝试升级 Android。** 这台机器的价值就在那套还在工作的麦克风阵列和唤醒链，
-而它们依赖斐讯定制的 HAL 与 framework（`libuni4michal.so`、`ISysPrivate` 等），
-通用 ROM 一个都没有；且没有可用的刷机通道（`ro.secure=1`、无 recovery、刷坏即变砖）。
-详见 `09-decisions.md` D-02 与 `11-troubleshooting.md` 第 5 节。
+功能验收（装完一次验完新功能）：
+
+```powershell
+curl "http://<IP>:8686/api/v1/music/search?source=netease&q=%E5%91%A8%E6%9D%B0%E4%BC%A6"
+curl "http://<IP>:8686/api/v1/music/search?source=qq&q=jay"          # 搜索：ok=true，list 4~20 条含 id/name/artist
+curl -X POST "http://<IP>:8686/api/v1/music/play" -H "Content-Type: application/json" -d '{"source":"netease","id":"5257138","title":"稻香"}'
+curl "http://<IP>:8686/api/v1/player"                                 # 播放：首条带 url，/player 为 playing
+curl "http://<IP>:8686/api/v1/l1/light?mode=loading"                  # 灯环：{"ok":true,"mode":"loading","l1":true}，顶部呼吸
+curl "http://<IP>:8686/api/v1/l1/light?mode=off"                      # 熄灭，日志有 light -> loading
+curl -X POST "http://<IP>:8686/api/v1/chat" -H "Content-Type: application/json" -d '{"text":"二十分钟后提醒我喝水"}'
+curl -X POST "http://<IP>:8686/api/v1/chat" -H "Content-Type: application/json" -d '{"text":"放一首七里香"}'
+```
+
+期望：提醒意图回「好的，20 分钟后提醒你。」且 `GET /api/v1/config` 的 `alarms` 多一条 `once:true`；点歌意图回「正在为你播放…」并交给播放器。VIP 曲拿不到地址时贴 `music.163.com` Cookie；QQ 音乐 Cookie 必须含 `uin` 和 `qm_keyst`（否则 `result=104003`）。
+
+## 5. 四层自检矩阵
+
+| 层 | 跑什么 | 耗时 | 能发现什么 |
+|---|---|---|---|
+| ① 静态 | `node web/verify-css.js`、`node web/verify-pages.js`、`tools/HttpProbe.java` | 1~2s | 页面结构 + 纯函数（状态行/分块解码/分句/播放源/配置收口） |
+| ② 构建 | `l2-app/build.ps1`、`l1/build.ps1` | 10s/90s | 编译错误、dex 打包失败、签名/对齐；L1 五项自检 |
+| ③ 接口 | `curl` 打 8686 关键接口 | 10s | 路由、鉴权、JSON 结构、外网连通、灯环广播 |
+| ④ 设备 | `logcat` + `/api/v1/status` + 安装后核对 | 30s | 崩溃、L1 心跳、内存、包是否真换上 |
+
+不需上机：JSON 拼装、路由分支、意图正则、协议常量（③ 即可）。必须上机：唤醒+识别、TTS 出声/打断、灯环、蓝牙、内存保活、安装/OTA。
+
+**① 静态**
+
+```powershell
+node web/build-pages.js
+node web/verify-css.js      # OK
+node web/verify-pages.js    # verify-pages: OK (8 pages)
+```
+
+`verify-pages.js` 拦四类：不存在的 id、重复 id、本地资源缺失/外链（零 CDN）、内联脚本语法错与多转义反引号。纯函数（不依赖设备/org.json）：
+
+```powershell
+$sdk = "$env:LOCALAPPDATA\Android\Sdk"; $dir = "$env:TEMP\r1probe"
+New-Item -ItemType Directory -Force -Path $dir | Out-Null
+javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$sdk\platforms\android-36\android.jar" -cp l2-app\build\classes -d $dir tools\HttpProbe.java
+java -cp "l2-app\build\classes;$dir;$sdk\platforms\android-36\android.jar" com.r1.brain.HttpProbe "$dir\http.txt"
+Get-Content "$dir\http.txt" -Encoding UTF8   # 期望：通过 20 / 20
+```
+
+> `android.jar` 的 `org.json` 是 stub（抛 `Stub!`），`Config.toJson/applyJson` 不上机验，改用 ③ 的 `curl -i` + `config/export` 查字段。
+
+**② 构建**：命令见 §1.3。L1 五项自检少一项不算成功。
+
+**③ 接口冒烟（改了就测对应条）**
+
+```powershell
+$base = "http://<IP>:8686"
+(Invoke-WebRequest "$base/api/v1/status").Content                       # l1=true，version 与本次一致
+Invoke-WebRequest "$base/api/v1/chat" -Method POST -ContentType "application/json" -Body '{"text":"现在几点"}'
+Invoke-WebRequest "$base/api/v1/music/search?source=netease&q=晴天"
+Invoke-WebRequest "$base/api/v1/music/search?source=qq&q=jay"
+Invoke-WebRequest "$base/api/v1/weather?city=杭州"
+Invoke-WebRequest "$base/api/v1/l1/light?mode=loading"
+```
+
+期望见 §4 与 `docs/22-call-chains.md` §12。
+
+**④ 设备**
+
+```powershell
+adb -s <IP>:5555 logcat -d | Select-String "FATAL EXCEPTION"     # 期望 0
+adb -s <IP>:5555 logcat -d -s R1BRIDGE:V                          # L1 bridge ready, ver=2
+adb -s <IP>:5555 shell "ls -l /data/app/com.r1.brain-*/base.apk"  # 时间戳是刚才
+```
+
+## 6. 常见「假绿」（看着通过，其实没生效）
+
+| 现象 | 真相 | 怎么破 |
+|---|---|---|
+| `pm install` 打印 `Success` | 进程活着时包可能没换掉 | 先 `am force-stop`；看 `base.apk` 时间戳或 `curl` 新页面 |
+| 页面 200 但按钮全没反应 | 内联脚本 `SyntaxError`，HTML 只是能看 | 看浏览器控制台；跑 `verify-pages.js` |
+| 改完样式没变 | 浏览器缓存旧 HTML/CSS | 加 `?v=日期` 或强刷 |
+| 刚装完 `l1=false` | L1 心跳 30s、有 90s 窗口 | 等半分钟再看 |
+| 对话「成功」但复读 | 没配大模型 Key，回显模式 | 看返回 `echoMode:true` |
+| JSON 对但状态行 `500 OK` / 响应头缺失 | 只看了 body | `curl.exe -i` 看第一行与响应头；`HttpProbe` 也拦 |
+| 刷新慢 | 静态资源每次约 300KB | 已带 `Cache-Control: public, max-age=300`；强刷 |
+| 天气回「网络较忙」 | 两源都失败的兜底话术，非真天气 | 看 `logcat -s R1BRAIN:V` 的 `wttr`/`qweather` 原因 |
+| 点歌成功但翻唱 | 未登录时搜索结果被翻唱占满 | 核对歌手名；要原版贴 Cookie |
+| `curl` 正常但没声音 | TTS 未配退回系统 TTS（本机没有） | 配 TTS 端点；看 `/api/v1/tts/status` |
+
+## 7. 改动类型 → 必跑项
+
+| 改了什么 | 至少跑 |
+|---|---|
+| `web/src/*`（页面/引擎） | ① 全部 + 打开页面看控制台 + ③ 相关接口 |
+| `l2-app` 意图/播报 | ② + ③ `chat` 两条（本地+外网） + ④ FATAL |
+| 音乐源 / 天气 | ② + ③ 对应接口（两音源、两天气源都要） |
+| 灯环 / 桥协议 | ② + **L1 五项自检** + ④ `R1BRIDGE` + ③ `l1/light` |
+| `HttpServer.send()`/静态路由/缓存头 | ② + `curl.exe -i` 看状态行与 `Cache-Control` + 强刷 |
+| 部署脚本 / 文档 | 不涉及设备；文档链接过一遍引用检查（见 `README.md` 文档表） |
+
+## 8. 排障 Runbook
+
+**adb 连不上 / adbd 挂死**：`failed to connect`、`device offline`，但 5555 端口能连、网页能开。
+
+```powershell
+curl.exe -s -o NUL -w "%{http_code}`n" http://<IP>:8080/   # 200 → 设备活着，只是 adb 挂了
+Test-NetConnection <IP> -Port 5555                          # True → 端口通但无握手 = adbd 卡死
+```
+
+**恢复：断电重插，无其它办法。** 预防：一次一条 `adb shell`；脚本加 `disconnect → connect → 重试`；别连续跑 `pm` 或长连接大传输。
+
+**`error: closed`**：命令发出但连接被掐断、结果丢了——不是失败，是不知道成功没。常见于 push 后第一条 shell、任何 `pm` 命令。绕法：丢设备端后台写文件再读。
+
+```bash
+adb shell "cd /data/local/tmp && nohup sh -c 'pm install -r /data/local/tmp/x.apk > /data/local/tmp/i.log 2>&1' >/dev/null 2>&1 &"
+sleep 12 && adb shell "cat /data/local/tmp/i.log"
+adb shell "cd /data/local/tmp && nohup sh -c 'pm list packages > /data/local/tmp/p.txt 2>&1' >/dev/null 2>&1 &"
+sleep 8 && adb shell "grep 关键字 /data/local/tmp/p.txt"
+```
+
+`cd /data/local/tmp &&` 不能省否则 nohup 起不来；报 `error: closed` 统一先 `adb disconnect` → `adb connect` 再重试。
+
+**IP 变了**：DHCP 租约会变。扫网段 `1..254 | ForEach-Object { $ip="<网段>.$_"; $c=New-Object Net.Sockets.TcpClient; $c.ConnectAsync($ip,8686) }`，或看路由器 `Phicomm_R1`。根治：路由器按 MAC 绑定固定 IP。
+
+**pm install 假成功 / adb install 卡死**：假成功→先 `am force-stop`、装完核对 `base.apk` 时间戳（§1.2）；`adb install` 无限 `waiting for device`→永远用两步法；`adb push` 中途 EOF→用 `tools/upload-apk.ps1` 分片重传，电脑与音箱同网段。
+
+**`l1=false`**：心跳 30s、90s 窗口，先等半分钟。持续 false：
+
+```powershell
+adb -s <IP>:5555 shell "ps | grep speaker.device"
+adb -s <IP>:5555 logcat -d -s R1BRIDGE:V
+adb -s <IP>:5555 shell "am start -n com.phicomm.speaker.device/.ui.MainActivity"
+curl -s http://<IP>:8686/api/v1/status
+```
+
+期望：进程在、`L1 bridge ready, ver=2` 与 `engine attached:`、`l1:true`。
+
+**叫不醒 / 语音无反应**：
+
+```powershell
+adb -s <IP>:5555 shell "ps | grep speaker.device"
+adb -s <IP>:5555 shell "am start -n com.phicomm.speaker.device/.ui.MainActivity"
+adb -s <IP>:5555 shell "cat /proc/asound/card1/pcm0c/sub0/status"
+adb -s <IP>:5555 shell "cat /proc/asound/card1/pcm0c/sub0/info | grep subdevices_avail"
+```
+
+麦克风正常：`owner_pid` 在、`avail=0`（原厂 HAL 独占，L2 严禁自行 `AudioRecord`）。刚回退原厂叫不醒属三道闸门，见 §3。
+
+**日志定位**：第一步永远 `logcat -d > r1-logcat.txt`。关注 tag：`R1PROBE`（探针）、`R1BRIDGE`（桥）、`ExampleApp`（MOD 主进程）、`AndroidRuntime`（崩溃）、`UNI_4MIC`（四麦 HAL）、`R1BRAIN`（业务）。辅助：`dumpsys package <包名>`；`dmesg | busybox tail -50`（无 tail）。
+
+**音乐**：搜索空/翻唱→免登录结果被翻唱占满，核对歌手名、贴 Cookie；VIP 拿不到地址→贴 `music.163.com` Cookie，QQ 须含 `uin`+`qm_keyst`；点歌成功没声音→TTS 未配，配端点看 `/api/v1/tts/status`。
+
+**天气**：回「网络较忙」是两源失败兜底、非真天气→看 `logcat -s R1BRAIN:V` 的 `wttr`/`qweather` 原因；Android 5.1 根证书不认 Let's Encrypt，`wttr.in` 必须走 HTTP。
+
+**闹钟**：本地意图「二十分钟后提醒我喝水」不花 token，回「好的，20 分钟后提醒你。」并写入 `GET /api/v1/config` 的 `alarms`（`once:true`）；测试数据用完清掉（§9）。
+
+**免 ADB 日常运维（Web 控制台「05 运维与应用」）**：adbd 极易挂死，优先用控制台——空中 OTA（拖入 `l2-app/build/r1brain.apk`，8KB 流式直写 `/data/local/tmp/upload_install.apk`，经回环 ADB `127.0.0.1:5555` 执行 `pm install -r`，自我升级后自动重启 `MainService`，约 2s 刷新）；应用管理强停/卸载（特权 `pm uninstall --user 0 -k`）；深度清理（清 `/data/local/tmp`+`System.gc()`）与特权 `reboot`。
+
+## 9. 测试数据卫生
+
+验证完 `DELETE /api/v1/history` 清 probe 记录；一次性闹钟 `POST /api/v1/config {"alarms":[]}` 清掉；`/data/local/tmp/*.apk` 用完删；改过音量/灯环的恢复原值（音量、灯环 `off`）。
+
+## 10. 开工 / 收工
+
+```bash
+git fetch origin main && git pull --ff-only origin main && git status   # 开工同步
+git rev-list --left-right --count HEAD...origin/main                     # 收工：期望 0 0
+```

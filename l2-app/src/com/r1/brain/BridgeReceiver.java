@@ -75,7 +75,7 @@ public class BridgeReceiver extends BroadcastReceiver {
             return;
         }
         // 用自建 ASR 时，原厂的文本结果与本地硬猜都不采信，否则两套结果会打架。
-        // 见 docs/24-self-hosted-asr.md
+        // 见 docs/22-call-chains.md 的 ASR 网关章节
         if ((BridgeProtocol.TYPE_ASR_RESULT.equals(type) || BridgeProtocol.TYPE_ASR_WEAK.equals(type))
                 && usesSelfAsr(context)) {
             return;

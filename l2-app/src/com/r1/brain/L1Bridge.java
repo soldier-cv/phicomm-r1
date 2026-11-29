@@ -29,7 +29,7 @@ public final class L1Bridge {
      * 最近一次「下发值 / 回执内容」，只用于抑制重复日志。
      *
      * <p>「聆听」灯每 2 秒保活一次，同一个 loading 会连发几十次；每次都记 INFO 会把 logcat
-     * 刷满（docs/25 D8）。值没变就降到 Debug，功能不受影响。
+     * 刷满。值没变就降到 Debug，功能不受影响。
      */
     private static volatile String sLastLightSent = "";
     private static volatile String sLastResultMode = "";

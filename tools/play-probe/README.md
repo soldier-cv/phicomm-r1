@@ -1,7 +1,7 @@
 # play-probe —— 出声 / 定时探针
 
 只为一件事存在：在真机上回答「普通 App 到底能不能出声、定时准不准」，
-也就是 `docs/03-features.md` 里的 V1 和 V2。
+也就是 `docs/22-call-chains.md` 里的语音指令 V1 和 V2。
 
 **它不碰原厂、不碰 L2**：包名 `com.r1.playprobe`，装坏了 `pm uninstall com.r1.playprobe` 就没了。
 

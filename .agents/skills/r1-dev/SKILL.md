@@ -19,7 +19,7 @@ description: 斐讯 R1 音箱改造项目的开发手册，覆盖 L1（原厂包
 
 原始数据 > 日志结论 > 文档结论 > 代码推断。分级的定义在 `AGENTS.md`「证据分级」，
 这里只强调一句：**文档里没有日期和命令的「结论」当假设看**。
-`docs/24` 那句「缓冲天然是单声道」就是推断，照着写出来的 tee 把双声道交织当单声道，
+曾经那句「缓冲天然是单声道」就是推断，照着写出来的 tee 把双声道交织当单声道，
 SenseVoice 只听到「悟空悟空」。
 
 ### 0.2 「没反应」类问题的固定下钻顺序
@@ -77,7 +77,7 @@ L2 明明拿到了 235244 字节、时长「5.25 秒」，也都上传成功，
 | `l1/` | 顶替 `com.phicomm.speaker.device` 的 Janus 包；只做唤醒/ASR 转发/灯环 | 桥协议变化、灯环动作变化 |
 | `l2-app/` | `com.r1.brain` 业务 App，8686 HTTP 服务 | 99% 的需求 |
 | `web/` | 页面模板 + 样式 + 引擎，构建时内联进 APK | 界面 |
-| `docs/` | 规范与手册：`20-device-ops.md` 部署、`23-testing.md` 自检、`22-call-chains.md` 链路、`11-troubleshooting.md` 排障 | 行为变化就同步 |
+| `docs/` | 规范与手册：`01-architecture.md` 架构/协议、`22-call-chains.md` 链路、`08-http-api.md` 接口、`20-device-ops.md` 部署/自检/排障、`04-ui.md` 界面 | 行为变化就同步 |
 | `一键安装包/` | 给客户的成品，构建自动同步 APK | 不手改 |
 | `sysapps/` | 已证明走不通的空壳替换工程，留作证据 | 不要动 |
 
@@ -118,7 +118,7 @@ adb -s <IP>:5555 shell "cd /data/local/tmp && nohup sh -c 'pm install -r /data/l
 adb -s <IP>:5555 logcat -d -s R1BRIDGE:V      # 期望 L1 bridge ready, ver=2 + cmd receiver registered
 ```
 
-改 L1 必须同步改 `docs/07-protocol.md` 与 L2 的 `BridgeProtocol`（两边值逐字一致）。
+改 L1 必须同步改 `docs/01-architecture.md` 的协议表与 L2 的 `BridgeProtocol`（两边值逐字一致）。
 
 ### 3.3 改界面
 
@@ -170,7 +170,7 @@ web/assets/r1-engine.js   ─┘                              + assets/blackgold
 ## 6. 上机验证（改完必做）
 
 > 完整的四层自检（静态 / 构建 / 接口 / 设备）、常见「假绿」与「改动类型 → 必跑项」见
-> `docs/23-testing.md`。下面是最小集：
+> `docs/20-device-ops.md`。下面是最小集：
 
 **改意图解析不用上机**：`tools/IntentProbe.java` 能直接跑归一化与点歌解析（反射调用
 `stripLead` / `fixNearMiss` / `parseSong`，结果写 UTF-8 文件）：
@@ -223,10 +223,10 @@ Invoke-WebRequest "$base/api/v1/weather?city=杭州"
 | 天气返回「网络较忙」 | `logcat -s R1BRAIN:V \| grep wttr` | 根证书过旧（正常会走 HTTP 兜底）、或 wttr 抽风 |
 | 音乐搜不到 | `logcat` 里 `点歌跳过` | 未登录时会员曲目取不到地址，属预期 |
 | 灯环点了没反应 | `/api/v1/l1/light` 返回的 `l1` | L1 不在线，或 `Bridge` 的反射方法名与原厂不一致 |
-| 每句话都回「我没听清」 | `/api/v1/logs` 找 `EACCES` | L1 录音文件权限没放开（跨 UID），见 `docs/24` §6 |
+| 每句话都回「我没听清」 | `/api/v1/logs` 找 `EACCES` | L1 录音文件权限没放开（跨 UID），见 `docs/22-call-chains.md` 的 ASR 章节 |
 | 识别成「嗯嗯」「悟空悟空」这类无关内容 | 按 §9 把 wav 拉下来看时长/声道 | **双声道交织被当单声道写盘**，用 §9.2 的判据确认 |
 | 日志里证据总被冲掉 | `/api/v1/logs` 环形缓冲只有 50 条 | 「压制原厂播报」心跳每 2 分钟一条；复现后**立刻**截图/保存，别等 |
-| 点歌播报「正在为你播放」但没声音 | `logcat` 找 `NuCachedSource2: source returned error -1` | mediaserver 拉不动网易云 CDN；已由 `MusicRelay` 中转到 127.0.0.1 播放（见 `docs/22` §4） |
+| 点歌播报「正在为你播放」但没声音 | `logcat` 找 `NuCachedSource2: source returned error -1` | mediaserver 拉不动网易云 CDN；已由 `MusicRelay` 中转到 127.0.0.1 播放（见 `docs/22-call-chains.md` 音乐章节） |
 | 闹钟只念备注、不念天气 | `/api/v1/config` 里闹钟的 `action` | 缺 `action=weather`；网页端新增闹钟要选「天气」 |
 | 闹钟天气总是「当前网络较忙」 | `logcat` 找 `NetworkOnMainThreadException` | 天气查询必须在后台线程（`AlarmScheduler` 已改） |
 
@@ -235,8 +235,8 @@ Invoke-WebRequest "$base/api/v1/weather?city=杭州"
 ## 8. 提交与文档
 
 - 提交信息用中文，带语义前缀（`feat/fix/docs/refactor/chore`），正文写「为什么」。
-- 行为变了就改 `docs/`：协议 → `07`，接口 → `08`/HttpServer 注释，部署 → `20`，规范 → `AGENTS.md`。
-- 每次代码审查的结论写进 `docs/21-code-review.md`（新增日期段落），不要只留在对话里。
+- 行为变了就改 `docs/`：协议 → `01-architecture.md`，接口 → `08-http-api.md`/HttpServer 注释，部署/自检/排障 → `20-device-ops.md`，规范 → `AGENTS.md`。
+- 每次代码审查的结论写进 `CHANGELOG.md` 的 Unreleased 段（「为什么」而非过程日志），不要只留在对话里。
 - 一键安装包里的 APK 由 `build.ps1` 自动同步，**不要手工替换**。
 
 ---

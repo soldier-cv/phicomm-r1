@@ -187,7 +187,7 @@ public class MainService extends Service {
     /** 太短取消的收尾延迟：原厂常先甩一个几十毫秒的空轮，紧接着才是正式那句。 */
     private static final long SHORT_CANCEL_GRACE_MS = 1500;
     /**
-     * 唤醒后「始终没拿到录音」的兜底（幽灵会话，docs/25 D6）。
+     * 唤醒后「始终没拿到录音」的兜底（幽灵会话）。
      *
      * <p>误唤醒/原厂引擎卡住时会发 WAKE，L2 点亮 loading 并 2 秒保活，但既没有 ASR_AUDIO
      * 也没有 ASR_CANCEL，以前只能等 VoiceSession 的 90 秒兜底层强制收场——期间灯一直转、
@@ -294,7 +294,7 @@ public class MainService extends Service {
         http = new HttpServer(this, brain, speech);
         http.start();
 
-        // 投屏接收端：自己实现的那套（原厂播放器的接收端开机永远起不来，见 docs/21）。
+        // 投屏接收端：自己实现的那套（原厂播放器的接收端开机永远起不来）。
         // 投屏要出声时先让本地音乐停一下，否则两条流一起走同一个喇叭。
         CastPlayer.setMusicYielder(new CastPlayer.MusicYielder() {
             @Override
@@ -828,7 +828,7 @@ public class MainService extends Service {
                     }
                     // 跨 UID 读原厂包（L1）的私有目录：目录要 o+x、文件要 o+r，
                     // 否则这里一直是 EACCES，用户说什么都会被当成「没听清」。
-                    // 实测 2026-11-03 20:29/20:32 连续两轮都是这个原因，见 docs/24-self-hosted-asr.md §6。
+                    // 连续两轮都是这个原因，见 docs/22-call-chains.md 的 ASR 网关章节。
                     if (!f.canRead()) {
                         Log.w(TAG, "录音文件读不到（权限）: " + path + "，确认 L1 已放开录音文件权限");
                         heardNothingOrEnd();

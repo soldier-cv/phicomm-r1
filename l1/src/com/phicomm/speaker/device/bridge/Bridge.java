@@ -47,8 +47,8 @@ public final class Bridge {
     /** 识别结果可信度太低（原厂本地语法硬套命令），L2 应请用户重说而不是执行。 */
     private static final String TYPE_ASR_WEAK = "ASR_WEAK";
     /**
-     * 一轮说话的录音文件路径。原厂云端已停止服务（见 docs/24-self-hosted-asr.md），
-     * 语音输入改为这条通道：L1 录 WAV，L2 整段上传整合 ASR 网关（见 docs/24）。
+     * 一轮说话的录音文件路径。原厂云端已停止服务（见 docs/22-call-chains.md），
+     * 语音输入改为这条通道：L1 录 WAV，L2 整段上传整合 ASR 网关（见 L2 的 AsrClient）。
      */
     private static final String TYPE_ASR_AUDIO = "ASR_AUDIO";
     /** 开始录这一轮，extra 带路径；L2 用它给音乐「让路」（不是流式，整段上传仍靠 ASR_AUDIO）。与 L2 的 BridgeProtocol 逐字一致。 */
@@ -144,7 +144,7 @@ public final class Bridge {
      */
     private static final long OPEN_DELAY_MS = 250;
 
-    /** 与 L2 约定的广播 action（见 docs/07-protocol.md）。 */
+    /** 与 L2 约定的广播 action（见 docs/01-architecture.md 的协议表）。 */
     public static final String ACTION = "com.r1.bridge";
 
     /** L2 发指令给 L1 的 action（灯环等硬件动作）。 */
@@ -897,7 +897,7 @@ public final class Bridge {
                 }
                 if ("engine".equals(cmd)) {
                 // 两用：adb 调试时点 ANTEngine 的方法做诊断；L2 在「连续两轮唤醒零录音」时
-                // 会发 cmd=engine, method=enterWakeup 做引擎软恢复（见 docs/07 3.3e）。
+                // 会发 cmd=engine, method=enterWakeup 做引擎软恢复（见 docs/01-architecture.md 协议表）。
                     callEngine(intent.getStringExtra("method"));
                 }
             } catch (Throwable t) {
@@ -1695,7 +1695,7 @@ public final class Bridge {
     //
     // 原厂云端 aios-home.hivoice.cn 已停止服务，识别文本通道作废，
     // 语音输入改为：从原厂音频源 tee 一份 PCM → 写 WAV → 广播 ASR_AUDIO。
-    // 详见 docs/24-self-hosted-asr.md。
+    // 详见 docs/22-call-chains.md 的 ASR 网关章节。
     // ==================================================================
 
     /** 录音文件名前缀：每轮一个独立文件（见 startTeeLocked 的注释）。 */
@@ -1723,7 +1723,7 @@ public final class Bridge {
      * 唤醒轮看门狗：这么久既没开麦也没收到音频，就当作幽灵唤醒。
      *
      * <p>必须短于 WAKE_WINDOW_MS——等 8 秒窗口自然过期时，L2 早已点了好几轮
-     * LOADING 保活，用户看到的是灯一直亮、喊它没反应（docs/25 D6）。
+     * LOADING 保活，用户看到的是灯一直亮、喊它没反应（幽灵会话兜底见 MainService）。
      */
     private static final long WAKE_NO_AUDIO_MS = 5000;
     /**

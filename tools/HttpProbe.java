@@ -10,13 +10,13 @@ import java.util.List;
 /**
  * 本地自检探针（不进 APK）：验证 HttpServer / Config / SpeechEngine 里不依赖 Android 的纯函数。
  *
- * <p>为什么不写 JVM 单元测试：项目约定见 docs/23-testing.md §七 —— 业务逻辑紧贴 Android API。
+ * <p>为什么不写 JVM 单元测试：项目约定见 docs/20-device-ops.md —— 业务逻辑紧贴 Android API。
  * 这里只覆盖**纯函数**（reasonOf / readChunked / clampMaxTokens / split / isAllowedSource），
  * 用和 IntentProbe 相同的方式在电脑上跑，能在上机前拦住「状态行写错」「分句不分」这类回归。
  *
  * <p>依赖 {@code org.json} 的行为（Config.toJson / applyJson）在电脑上无法执行 ——
  * android.jar 里的 org.json 是 stub（调用会抛 {@code RuntimeException: Stub!}），
- * 改用设备上的接口冒烟验证，命令见 docs/23-testing.md。
+ * 改用设备上的接口冒烟验证，命令见 docs/20-device-ops.md。
  *
  * <p>用法（在仓库根目录）：
  * <pre>
