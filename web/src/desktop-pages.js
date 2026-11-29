@@ -1109,116 +1109,129 @@ function getDesktopSettings() {
                 <button type="button" onclick="R1.stopSpeak()" class="r1-btn r1-btn-outlined r1-btn-sm">停止播报</button>
               </div>
 
-              <div class="r1-form-grid">
-                <div class="r1-field">
-                  <label class="r1-label" for="cfgTtsEngine">语音合成引擎 (TTS)</label>
-                  <select id="cfgTtsEngine" class="r1-select">
-                    <option value="native">原厂语音</option>
-                    <option value="openai">自建语音 (OpenAI 兼容)</option>
-                    <option value="edge">Edge 语音</option>
-                  </select>
-                </div>
+              <div class="r1-col" style="gap:14px;">
 
-                <div class="r1-field">
-                  <label class="r1-label" for="cfgTtsSpeed">
-                    <span>播报语速</span>
-                    <span id="ttsSpeedVal" class="r1-mono r1-primary-text">1.0x</span>
-                  </label>
-                  <input id="cfgTtsSpeed" type="range" min="0.6" max="1.8" step="0.1" value="1.0" class="r1-slider" style="--val:33%;">
-                </div>
-
-                <!-- 自定义 TTS 字段 -->
-                <div id="ttsCustomFields" class="r1-col-full r1-form-grid" style="display:none;">
-                  <div class="r1-field">
-                    <label class="r1-label" for="cfgTtsVoice">音色</label>
-                    <input id="cfgTtsVoice" type="text" list="ttsVoicePresets" placeholder="zh-CN-XiaoxiaoNeural" class="r1-input r1-mono">
-                    <datalist id="ttsVoicePresets">
-                      <option value="zh-CN-XiaoxiaoNeural"></option>
-                      <option value="zh-CN-YunxiNeural"></option>
-                      <option value="alloy"></option>
-                      <option value="nova"></option>
-                    </datalist>
-                  </div>
-                  <div class="r1-field">
-                    <label class="r1-label" for="cfgTtsModel">语音模型</label>
-                    <input id="cfgTtsModel" type="text" placeholder="模型名" class="r1-input r1-mono">
-                  </div>
-                  <div class="r1-field r1-col-full">
-                    <label class="r1-label" for="cfgTtsUrl">语音接口地址</label>
-                    <input id="cfgTtsUrl" type="text" placeholder="https://example.com/v1/audio/speech" class="r1-input r1-mono">
-                  </div>
-                  <div class="r1-field r1-col-full">
-                    <label class="r1-label" for="cfgTtsKey">语音密钥（可选）</label>
-                    <input id="cfgTtsKey" type="password" placeholder="服务需要 Bearer 令牌时填写" class="r1-input r1-mono" autocomplete="off">
-                  </div>
-                </div>
-
-                <!-- 语音识别区块 -->
-                <div id="asrBlock" class="r1-col-full r1-col" style="padding-top:14px;border-top:1px solid var(--r1-border-subtle);">
-                  <div class="r1-field">
-                    <label class="r1-label" for="cfgAsrEngine">语音识别引擎 (ASR)</label>
-                    <select id="cfgAsrEngine" class="r1-select">
-                      <option value="native">原厂识别</option>
-                      <option value="self">自建 ASR 网关</option>
-                    </select>
-                  </div>
-
-                  <div id="asrCustomFields" class="r1-form-grid" style="display:none;">
+                <!-- 合成：文本 → 声音。试听属于合成，不放在识别里 -->
+                <div class="r1-subcard">
+                  <div class="r1-group-title">合成 · 语音输出</div>
+                  <div class="r1-form-grid">
                     <div class="r1-field">
-                      <label class="r1-label" for="cfgAsrUrl">ASR 网关地址</label>
-                      <input id="cfgAsrUrl" type="text" placeholder="http://192.168.1.100:8720" class="r1-input r1-mono">
+                      <label class="r1-label" for="cfgTtsEngine">语音合成引擎 (TTS)</label>
+                      <select id="cfgTtsEngine" class="r1-select">
+                        <option value="native">原厂语音</option>
+                        <option value="openai">自建语音 (OpenAI 兼容)</option>
+                        <option value="edge">Edge 语音</option>
+                      </select>
                     </div>
+
                     <div class="r1-field">
-                      <label class="r1-label" for="cfgAsrToken">网关令牌 (X-API-Key)</label>
-                      <input id="cfgAsrToken" type="password" placeholder="留空表示不修改" class="r1-input r1-mono" autocomplete="off">
+                      <label class="r1-label" for="cfgTtsSpeed">
+                        <span>播报语速</span>
+                        <span id="ttsSpeedVal" class="r1-mono r1-primary-text">1.0x</span>
+                      </label>
+                      <input id="cfgTtsSpeed" type="range" min="0.6" max="1.8" step="0.1" value="1.0" class="r1-slider" style="--val:33%;">
                     </div>
-                    <div class="r1-col-full r1-row-wrap">
-                      <button type="button" id="btnTestAsrHealth" class="r1-btn r1-btn-tonal r1-btn-sm">查看网关用量</button>
-                      <button type="button" id="btnTestAsrWav" class="r1-btn r1-btn-outlined r1-btn-sm">上传 WAV 识别测试</button>
-                      <input type="file" id="asrWavFile" accept=".wav,audio/wav" class="r1-hidden">
-                      <span id="cfgAsrTokenHint" class="r1-hint">16kHz · 单声道</span>
+
+                    <!-- 自建 TTS 参数 -->
+                    <div id="ttsCustomFields" class="r1-col-full r1-form-grid" style="display:none;">
+                      <div class="r1-field">
+                        <label class="r1-label" for="cfgTtsVoice">音色</label>
+                        <input id="cfgTtsVoice" type="text" list="ttsVoicePresets" placeholder="zh-CN-XiaoxiaoNeural" class="r1-input r1-mono">
+                        <datalist id="ttsVoicePresets">
+                          <option value="zh-CN-XiaoxiaoNeural"></option>
+                          <option value="zh-CN-YunxiNeural"></option>
+                          <option value="alloy"></option>
+                          <option value="nova"></option>
+                        </datalist>
+                      </div>
+                      <div class="r1-field">
+                        <label class="r1-label" for="cfgTtsModel">语音模型</label>
+                        <input id="cfgTtsModel" type="text" placeholder="模型名" class="r1-input r1-mono">
+                      </div>
+                      <div class="r1-field r1-col-full">
+                        <label class="r1-label" for="cfgTtsUrl">语音接口地址</label>
+                        <input id="cfgTtsUrl" type="text" placeholder="https://example.com/v1/audio/speech" class="r1-input r1-mono">
+                      </div>
+                      <div class="r1-field r1-col-full">
+                        <label class="r1-label" for="cfgTtsKey">语音密钥（可选）</label>
+                        <input id="cfgTtsKey" type="password" placeholder="服务需要 Bearer 令牌时填写" class="r1-input r1-mono" autocomplete="off">
+                      </div>
                     </div>
-                    <div id="asrTestResult" class="r1-col-full r1-result-box r1-hidden"></div>
+
+                    <div class="r1-field r1-col-full">
+                      <label class="r1-label" for="cfgTtsSample">试听文本</label>
+                      <div class="r1-row" style="gap:10px;">
+                        <input id="cfgTtsSample" type="text" value="斐讯 R1 语音合成测试正常。" class="r1-input r1-flex-1">
+                        <button type="button" id="btnTestTts" class="r1-btn r1-btn-tonal">立即试听</button>
+                      </div>
+                    </div>
+                    <div id="ttsTestResult" class="r1-col-full r1-result-box r1-hidden"></div>
                   </div>
                 </div>
 
-                <!-- 三个二元交互开关 (M3 Switch) -->
-                <div class="r1-col-full r1-col" style="gap:10px;padding-top:10px;border-top:1px solid var(--r1-border-subtle);">
-                  <label class="r1-switch-row" for="cfgAutoSpeak">
-                    <span class="r1-switch-meta">
-                      <span class="r1-switch-title">自动播报回复</span>
-                      <span class="r1-switch-desc">控制台或语音对话得到回复后自动通过音箱喇叭发声</span>
-                    </span>
-                    <input id="cfgAutoSpeak" type="checkbox" role="switch" class="r1-switch" checked>
-                  </label>
+                <!-- 识别：声音 → 文本 -->
+                <div id="asrBlock" class="r1-subcard">
+                  <div class="r1-group-title">识别 · 语音输入</div>
+                  <div class="r1-form-grid">
+                    <div class="r1-field r1-col-full">
+                      <label class="r1-label" for="cfgAsrEngine">语音识别引擎 (ASR)</label>
+                      <select id="cfgAsrEngine" class="r1-select">
+                        <option value="native">原厂识别</option>
+                        <option value="self">自建 ASR 网关</option>
+                      </select>
+                    </div>
 
-                  <label class="r1-switch-row" for="cfgContinuous">
-                    <span class="r1-switch-meta">
-                      <span class="r1-switch-title">连续对话</span>
-                      <span class="r1-switch-desc">播报结束后自动重新拾音，无需再次喊唤醒词</span>
-                    </span>
-                    <input id="cfgContinuous" type="checkbox" role="switch" class="r1-switch">
-                  </label>
-
-                  <label class="r1-switch-row" for="cfgEarlyEndpoint">
-                    <span class="r1-switch-meta">
-                      <span class="r1-switch-title">提前判停</span>
-                      <span class="r1-switch-desc">说完静音 1.2 秒即结束录音，缩短响应延迟（需新版 L1）</span>
-                    </span>
-                    <input id="cfgEarlyEndpoint" type="checkbox" role="switch" class="r1-switch">
-                  </label>
-                </div>
-
-                <div class="r1-field r1-col-full">
-                  <label class="r1-label" for="cfgTtsSample">试听文本</label>
-                  <div class="r1-row" style="gap:10px;">
-                    <input id="cfgTtsSample" type="text" value="斐讯 R1 语音合成测试正常。" class="r1-input r1-flex-1">
-                    <button type="button" id="btnTestTts" class="r1-btn r1-btn-tonal">立即试听</button>
+                    <div id="asrCustomFields" class="r1-col-full r1-form-grid" style="display:none;">
+                      <div class="r1-field">
+                        <label class="r1-label" for="cfgAsrUrl">ASR 网关地址</label>
+                        <input id="cfgAsrUrl" type="text" placeholder="http://192.168.1.100:8720" class="r1-input r1-mono">
+                      </div>
+                      <div class="r1-field">
+                        <label class="r1-label" for="cfgAsrToken">网关令牌 (X-API-Key)</label>
+                        <input id="cfgAsrToken" type="password" placeholder="留空表示不修改" class="r1-input r1-mono" autocomplete="off">
+                      </div>
+                      <div class="r1-col-full r1-row-wrap">
+                        <button type="button" id="btnTestAsrHealth" class="r1-btn r1-btn-tonal r1-btn-sm">查看网关用量</button>
+                        <button type="button" id="btnTestAsrWav" class="r1-btn r1-btn-outlined r1-btn-sm">上传 WAV 识别测试</button>
+                        <input type="file" id="asrWavFile" accept=".wav,audio/wav" class="r1-hidden">
+                        <span id="cfgAsrTokenHint" class="r1-hint">16kHz · 单声道</span>
+                      </div>
+                      <div id="asrTestResult" class="r1-col-full r1-result-box r1-hidden"></div>
+                    </div>
                   </div>
                 </div>
+
+                <!-- 交互配置：播报与拾音行为，与识别引擎无关 -->
+                <div class="r1-subcard">
+                  <div class="r1-group-title">交互配置</div>
+                  <div class="r1-col" style="gap:10px;">
+                    <label class="r1-switch-row" for="cfgAutoSpeak">
+                      <span class="r1-switch-meta">
+                        <span class="r1-switch-title">自动播报回复</span>
+                        <span class="r1-switch-desc">控制台或语音对话得到回复后自动通过音箱喇叭发声</span>
+                      </span>
+                      <input id="cfgAutoSpeak" type="checkbox" role="switch" class="r1-switch" checked>
+                    </label>
+
+                    <label class="r1-switch-row" for="cfgContinuous">
+                      <span class="r1-switch-meta">
+                        <span class="r1-switch-title">连续对话</span>
+                        <span class="r1-switch-desc">播报结束后自动重新拾音，无需再次喊唤醒词</span>
+                      </span>
+                      <input id="cfgContinuous" type="checkbox" role="switch" class="r1-switch">
+                    </label>
+
+                    <label class="r1-switch-row" for="cfgEarlyEndpoint">
+                      <span class="r1-switch-meta">
+                        <span class="r1-switch-title">提前判停</span>
+                        <span class="r1-switch-desc">说完静音 1.2 秒即结束录音，缩短响应延迟（需新版 L1）</span>
+                      </span>
+                      <input id="cfgEarlyEndpoint" type="checkbox" role="switch" class="r1-switch">
+                    </label>
+                  </div>
+                </div>
+
               </div>
-
-              <div id="ttsTestResult" class="r1-result-box r1-hidden"></div>
             </section>
 
             <!-- 分组 3: 闹钟与睡眠定时 -->

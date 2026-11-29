@@ -650,7 +650,7 @@ function getMobileSettings() {
         </div>
         <input id="mCfgBaseUrl" type="text" placeholder="接口地址" class="bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface font-mono focus:outline-none">
         <input id="mCfgModel" type="text" placeholder="模型" class="bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface font-mono focus:outline-none">
-        <select id="mCfgReasoning" class="bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface focus:outline-none">
+        <select id="mCfgReasoning" class="r1-select">
           <option value="auto">思考：自动</option>
           <option value="none">思考：关闭</option>
           <option value="low">思考：低</option>
@@ -662,55 +662,65 @@ function getMobileSettings() {
         <button id="mBtnTestLlm" class="btn-gold btn-gold-block">测试连接</button>
       </section>
 
-      <!-- TTS 语音合成与试听卡片 -->
+      <!-- 语音：合成 / 识别 / 交互配置 分开，试听属于合成 -->
       <section data-mcfg="form" class="bg-gradient-to-b from-surface-container-high/90 to-surface-container-low/95 rounded-[22px] p-4 shadow-md border border-primary/25 flex flex-col gap-3">
         <div class="flex items-center justify-between">
           <span class="font-headline-sm text-headline-sm text-on-surface font-semibold">语音</span>
           <button id="mBtnTestTts" class="btn-gold">试听</button>
         </div>
-        <select id="mCfgTtsEngine" class="bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface focus:outline-none">
-          <option value="native">原厂语音</option>
-          <option value="openai">自建语音</option>
-        </select>
+
+        <!-- 合成：文本 → 声音 -->
+        <div class="flex flex-col gap-2">
+          <span class="font-label-xs text-label-xs text-primary font-mono">合成</span>
+          <select id="mCfgTtsEngine" class="r1-select">
+            <option value="native">原厂语音</option>
+            <option value="openai">自建语音</option>
+          </select>
+          <div id="mTtsCustom" class="flex flex-col gap-2" style="display:none">
+            <input id="mCfgVoice" type="text" list="mTtsVoicePresets" placeholder="音色" class="bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface font-mono focus:outline-none">
+            <datalist id="mTtsVoicePresets">
+              <option value="zh-CN-XiaoxiaoNeural"></option>
+              <option value="zh-CN-YunxiNeural"></option>
+              <option value="alloy"></option>
+              <option value="nova"></option>
+            </datalist>
+            <input id="mCfgTtsModel" type="text" placeholder="语音模型" class="bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface font-mono focus:outline-none">
+            <input id="mCfgTtsUrl" type="text" placeholder="语音地址" class="bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface font-mono focus:outline-none">
+            <input id="mCfgTtsKey" type="password" placeholder="语音密钥" class="bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface font-mono focus:outline-none">
+          </div>
+          <input id="mCfgTtsSpeed" type="number" step="0.1" min="0.5" max="2" placeholder="播报语速" class="bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface font-mono focus:outline-none">
+        </div>
+
+        <!-- 识别：声音 → 文本 -->
         <div class="flex flex-col gap-2 pt-2 border-t border-white/5">
-          <span class="font-label-xs text-label-xs text-secondary/70 font-mono">识别</span>
-          <select id="mCfgAsrEngine" class="bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface focus:outline-none">
-             <option value="native">原厂识别</option>
-             <option value="self">自建识别</option>
-           </select>
-           <div id="mAsrCustom" class="flex items-center gap-2" style="display:none">
-             <input id="mCfgAsrUrl" type="text" placeholder="网关地址 http://192.168.1.100:8720" class="flex-1 bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface font-mono focus:outline-none">
-              <input id="mCfgAsrToken" type="password" placeholder="网关令牌" class="bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface font-mono focus:outline-none">
-             <button type="button" id="mBtnTestAsr" class="btn-gold shrink-0">用量</button>
-           </div>
-         </div>
-         <div id="mTtsCustom" class="flex flex-col gap-3" style="display:none">
-         <input id="mCfgVoice" type="text" list="mTtsVoicePresets" placeholder="音色" class="bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface font-mono focus:outline-none">
-        <datalist id="mTtsVoicePresets">
-          <option value="zh-CN-XiaoxiaoNeural"></option>
-          <option value="zh-CN-YunxiNeural"></option>
-          <option value="alloy"></option>
-          <option value="nova"></option>
-        </datalist>
-        <input id="mCfgTtsModel" type="text" placeholder="语音模型" class="bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface font-mono focus:outline-none">
-        <input id="mCfgTtsUrl" type="text" placeholder="语音地址" class="bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface font-mono focus:outline-none">
-        <input id="mCfgTtsKey" type="password" placeholder="语音密钥" class="bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface font-mono focus:outline-none">
-         </div>
-         <div class="grid grid-cols-2 gap-2">
-          <input id="mCfgTtsSpeed" type="number" step="0.1" min="0.5" max="2" placeholder="语速" class="bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface font-mono focus:outline-none">
-          <label class="flex items-center justify-center gap-2 px-3 py-2 rounded-2xl bg-surface-container-lowest border border-primary/25 cursor-pointer">
-            <input id="mCfgAutoSpeak" type="checkbox" class="w-4 h-4">
+          <span class="font-label-xs text-label-xs text-primary font-mono">识别</span>
+          <select id="mCfgAsrEngine" class="r1-select">
+            <option value="native">原厂识别</option>
+            <option value="self">自建识别</option>
+          </select>
+          <div id="mAsrCustom" class="flex items-center gap-2" style="display:none">
+            <input id="mCfgAsrUrl" type="text" placeholder="网关地址 http://192.168.1.100:8720" class="flex-1 bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface font-mono focus:outline-none">
+            <input id="mCfgAsrToken" type="password" placeholder="网关令牌" class="bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface font-mono focus:outline-none">
+            <button type="button" id="mBtnTestAsr" class="btn-gold shrink-0">用量</button>
+          </div>
+        </div>
+
+        <!-- 交互配置：与识别引擎无关的播报/拾音行为 -->
+        <div class="flex flex-col gap-2 pt-2 border-t border-white/5">
+          <span class="font-label-xs text-label-xs text-primary font-mono">交互配置</span>
+          <label class="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-surface-container-lowest border border-primary/25 cursor-pointer">
             <span class="font-label-xs text-label-xs text-secondary">自动播报</span>
+            <input id="mCfgAutoSpeak" type="checkbox" class="w-4 h-4">
+          </label>
+          <label class="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-surface-container-lowest border border-primary/25 cursor-pointer">
+            <span class="font-label-xs text-label-xs text-secondary">连续对话</span>
+            <input id="mCfgContinuous" type="checkbox" class="w-4 h-4">
+          </label>
+          <label class="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-surface-container-lowest border border-primary/25 cursor-pointer">
+            <span class="font-label-xs text-label-xs text-secondary">提前判停（说完 1.2 秒就收尾）</span>
+            <input id="mCfgEarlyEndpoint" type="checkbox" class="w-4 h-4">
           </label>
         </div>
-        <label class="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-surface-container-lowest border border-primary/25 cursor-pointer">
-          <span class="font-label-xs text-label-xs text-secondary">连续对话</span>
-          <input id="mCfgContinuous" type="checkbox" class="w-4 h-4">
-        </label>
-        <label class="flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-surface-container-lowest border border-primary/25 cursor-pointer">
-          <span class="font-label-xs text-label-xs text-secondary">提前判停（说完 1.2 秒就收尾）</span>
-          <input id="mCfgEarlyEndpoint" type="checkbox" class="w-4 h-4">
-        </label>
 
       </section>
 
@@ -729,7 +739,7 @@ function getMobileSettings() {
         <div class="flex items-center gap-2">
           <input id="mNewAlarmTime" type="time" value="08:00" class="bg-surface-container-lowest rounded-2xl px-2.5 py-1.5 border border-primary/30 text-body-sm text-primary font-mono focus:outline-none">
           <input id="mNewAlarmLabel" type="text" placeholder="闹钟备注" class="flex-1 bg-surface-container-lowest rounded-2xl px-2.5 py-1.5 border border-primary/30 text-body-sm text-on-surface focus:outline-none min-w-0">
-          <select id="mNewAlarmAction" class="bg-surface-container-lowest rounded-2xl px-2 py-1.5 border border-primary/30 text-body-sm text-primary font-mono focus:outline-none shrink-0">
+          <select id="mNewAlarmAction" class="r1-select">
             <option value="speak">提醒</option>
             <option value="weather">天气</option>
           </select>

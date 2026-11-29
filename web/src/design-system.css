@@ -589,6 +589,20 @@ html.r1-rail-collapsed .r1-nav-item {
   box-shadow: var(--r1-shadow-inset);
 }
 
+/* 设置卡片内的分组标题：用文字 + 金色竖线区分「合成 / 识别 / 配置」，不用图标或 emoji */
+.r1-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-left: 9px;
+  border-left: 3px solid var(--r1-primary);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--r1-primary);
+}
+
 /* 状态小圆点 */
 .r1-dot {
   width: 8px;
@@ -893,6 +907,26 @@ html[data-theme="clear"] .r1-seg-btn.is-active {
 }
 .r1-textarea {
   resize: vertical;
+}
+
+/* 下拉框统一：去掉各浏览器原生箭头与亮色弹出层，全部走主题箭头 + 深色选项面板 */
+.r1-select {
+  appearance: none;
+  -webkit-appearance: none;
+  color-scheme: dark;
+  padding-right: 38px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23fdd385' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 13px center;
+  background-size: 16px 16px;
+}
+.r1-select option {
+  background: var(--r1-surface-inset);
+  color: var(--r1-fg);
+}
+html[data-theme="clear"] .r1-select {
+  color-scheme: light;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%232f5d7c' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 }
 
 /* 指令/搜索组合输入坞 */
