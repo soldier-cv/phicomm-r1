@@ -610,7 +610,7 @@
           c.asrEngine = cfg.asrEngine || 'native';
           c.asrUrl = cfg.asrUrl || '';
           try {
-            R1.cloudFlags = { netease: !!cfg.hasNeteaseCookie, qq: !!cfg.hasQQCookie };
+            R1.cloudFlags = R1.computeCloudFlags(cfg);
             R1.applyCloudSourceUi();
           } catch (e) { }
           if (Array.isArray(cfg.alarms)) state.alarms = cfg.alarms;
@@ -826,16 +826,26 @@
       });
     },
 
-    // ---- 云音乐（网易云） ----
-    // ---- 云音乐（网易云 / QQ 音乐） ----
+    // ---- 云音乐（网易云 / QQ 音乐 / 自建曲库 Songloft） ----
     cloudResults: [],
     cloudSource: 'netease',
     cloudFlags: { netease: false, qq: false, songloft: false },
+    songloftUrl: '',
+
+    /** 云音乐凭据状态的单一真源：所有配置读取点复用该函数，避免某处漏字段被误判为未配置。 */
+    computeCloudFlags: function (cfg) {
+      cfg = cfg || {};
+      R1.songloftUrl = cfg.songloftUrl || '';
+      return {
+        netease: !!cfg.hasNeteaseCookie,
+        qq: !!cfg.hasQQCookie,
+        songloft: !!(cfg.songloftUrl && cfg.hasSongloftToken)
+      };
+    },
 
     cloudStatus: function () {
       api('GET', '/api/v1/config').then(function (c) {
-        R1.cloudFlags = { netease: !!c.hasNeteaseCookie, qq: !!c.hasQQCookie, songloft: !!(c.songloftUrl && c.hasSongloftToken) };
-        R1.songloftUrl = c.songloftUrl || '';
+        R1.cloudFlags = R1.computeCloudFlags(c);
         R1.applyCloudSourceUi();
       }).catch(function () { });
     },
@@ -890,9 +900,14 @@
       R1.cloudResults = [];
       R1.renderCloudResults();
       R1.applyCloudSourceUi();
+      // 切源即清空两处搜索词，避免旧曲库的关键词被带到新音源；placeholder 仍按源更新。
+      ['cloudSearchInput', 'mCloudSearchInput'].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
       const input = document.getElementById('cloudSearchInput') || document.getElementById('mCloudSearchInput');
       if (input) {
-        input.placeholder = src === 'songloft' ? '本地曲库：歌名 / 歌手'
+        input.placeholder = src === 'songloft' ? '自建曲库 (Songloft)：歌名 / 歌手'
           : (src === 'qq' ? 'QQ 音乐：歌名 / 歌手' : '网易云：歌名 / 歌手（可搜歌词）');
       }
     },
@@ -930,6 +945,10 @@
             : 'px-2.5 py-0.5 rounded-full bg-surface-container-lowest border border-primary/30 text-secondary font-label-xs text-label-xs font-mono shrink-0';
         }
       });
+      ['cloudLoginBtn', 'mCloudLoginBtn'].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) el.textContent = src === 'songloft' ? '配置曲库' : '登录';
+      });
     },
 
     cloudSetCookie: function () {
@@ -946,17 +965,19 @@
         ]
       }).then(function (res) {
         if (!res) return;
-        api('POST', '/api/v1/music/cookie', { source: R1.cloudSource, cookie: (res.cookie || '').trim() })
+        const cookie = (res.cookie || '').trim();
+        if (!cookie) { toast('Cookie 不能为空', 'err'); return; }
+        api('POST', '/api/v1/music/cookie', { source: R1.cloudSource, cookie: cookie })
           .then(function () { toast('Cookie 已保存到音箱', 'ok'); R1.cloudStatus(); })
           .catch(function (e) { toast('保存失败：' + e.message, 'err'); });
       });
     },
 
-    /** 本地曲库没有 Cookie：地址 + 令牌一起提交，保存后立刻做一次连通性测试。 */
+    /** 自建曲库 (Songloft) 没有 Cookie：地址 + 令牌一起提交，保存后立刻做一次连通性测试。 */
     cloudConfigSongloft: function () {
       openModal({
-        title: '配置本地曲库 (Songloft)',
-        desc: '填写自建 Songloft 服务地址与个人访问令牌，保存后自动测试连通性。',
+        title: '配置自建曲库 (Songloft)',
+        desc: '填写自建曲库 (Songloft) 的服务地址与个人访问令牌，保存后自动测试连通性。',
         confirmText: '保存并测试',
         fields: [
           { name: 'url', label: '服务地址', type: 'text', mono: true, placeholder: 'http://192.168.1.100:58091', value: R1.songloftUrl || '' },
@@ -964,9 +985,12 @@
         ]
       }).then(function (res) {
         if (!res) return;
-        api('POST', '/api/v1/config', { songloftUrl: (res.url || '').trim(), songloftToken: (res.token || '').trim() })
+        const url = (res.url || '').trim();
+        const token = (res.token || '').trim();
+        if (!url || !token) { toast('服务地址和访问令牌都不能为空', 'err'); return; }
+        api('POST', '/api/v1/config', { songloftUrl: url, songloftToken: token })
           .then(function () {
-            toast('本地曲库已保存', 'ok');
+            toast('自建曲库 (Songloft) 已保存', 'ok');
             return api('POST', '/api/v1/music/songloft/test', {});
           })
           .then(function (r) {
@@ -1289,15 +1313,53 @@
         R1.refreshCast();
       }).catch(function (e) { toast(e.message, 'err'); });
     },
-    /** 灯环：经 L1 的原厂 IPC 控制，只有预置效果。 */
-    setLight: function (mode) {
+    /** 灯环：经 L1 的原厂 IPC 控制，只有预置效果。preview=true 只预览，不改常亮偏好。 */
+    lastLightPreviewMode: '',
+    lightAmbientMode: '',
+    setLight: function (mode, preview) {
       const names = { off: '关闭', loading: '呼吸灯', wakeup: '唤醒色', dormant: '休眠微光', scan: '流光' };
-      api('GET', '/api/v1/l1/light?mode=' + encodeURIComponent(mode), null, 8000)
+      const isPreview = preview === true;
+      if (isPreview) R1.lastLightPreviewMode = mode;
+      const q = 'mode=' + encodeURIComponent(mode) + (isPreview ? '&preview=1' : '');
+      api('GET', '/api/v1/l1/light?' + q, null, 8000)
         .then(function (r) {
-          if (!r.ok) { toast('L1 不在线，灯环指令没发出去', 'err'); return; }
-          toast('灯环：' + (names[mode] || mode), 'ok');
+          // L1 有回执时以回执为准，旧固件只有 ok 字段时回落到 ok。
+          const ok = (r && typeof r.receiptOk !== 'undefined') ? !!r.receiptOk : !!(r && r.ok);
+          if (!ok) {
+            toast((r && (r.receiptError || r.error)) || 'L1 不在线，灯环指令没发出去', 'err');
+            return;
+          }
+          if (r && r.ambient) R1.updateLightAmbient(r.ambient);
+          toast((isPreview ? '预览：' : '常亮：') + (names[mode] || mode), 'ok');
         })
-        .catch(function (e) { toast('灯环指令失败：' + e.message, 'err'); });
+        .catch(function (e) { toast((isPreview ? '预览失败：' : '灯环指令失败：') + e.message, 'err'); });
+    },
+
+    /** 把最近一次预览的效果提交为常亮：不带 preview 参数。 */
+    setLightAmbient: function () {
+      const mode = R1.lastLightPreviewMode;
+      if (!mode) { toast('请先预览一个灯环效果，再设为常亮', 'err'); return; }
+      R1.setLight(mode, false);
+    },
+
+    /** 页面打开时回显设备当前常亮效果（只读，不下发） */
+    refreshLightAmbient: function () {
+      api('GET', '/api/v1/l1/light/state').then(function(s) {
+        if (s && s.ambient) R1.updateLightAmbient(s.ambient);
+      }).catch(function() {});
+    },
+
+    /** 用灯环接口返回的 ambient 字段刷新页面上的常亮徽标。 */
+    updateLightAmbient: function (mode) {
+      const names = { off: '关闭', loading: '呼吸灯', wakeup: '唤醒色', dormant: '休眠微光', scan: '流光' };
+      R1.lightAmbientMode = mode || '';
+      const label = R1.lightAmbientMode
+        ? ('常亮：' + (names[R1.lightAmbientMode] || R1.lightAmbientMode))
+        : '常亮：--';
+      ['lightAmbientBadge', 'mLightAmbientBadge'].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) el.textContent = label;
+      });
     },
 
     toggleBluetooth: function () {      if (!state.online) {

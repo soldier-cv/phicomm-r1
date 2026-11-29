@@ -141,7 +141,7 @@ L2 用它维护 `l1LastSeen`，`GET /api/v1/status` 的 `l1` 字段在 90 秒窗
 | extra | 类型 | 说明 |
 |---|---|---|
 | `type` | String | `LIGHT_RESULT` |
-| `mode` | String | `off` / `loading` / `wakeup` / `dormant` / `net` |
+| `mode` | String | `off` / `loading` / `wakeup` / `dormant` / `net` / `scan` |
 | `ok` | boolean | L1 是否执行成功 |
 
 L2 存到 `L1Bridge`，`GET /api/v1/l1/light/state` 可读最近一次结果。
@@ -202,7 +202,7 @@ v3 不再调引擎：原厂停在唤醒态时一直在 `readData` 做唤醒检�
 
 | 参数 | 值 | 说明 |
 |---|---|---|
-| 开始收音 | 收到指令后 700ms | 避开喇叭尾音 |
+| 开始收音 | 收到指令后 300ms | 避开喇叭尾音（2026-11-05 从 700ms 下调） |
 | 判停 | 说满 0.4 秒后静音 1 秒 | 收尾并发 `ASR_AUDIO` |
 | 没人说话 | 6 秒 | 发 `ASR_CANCEL(follow-silence)` |
 | 看门狗 | 13 秒 | 引擎没送音频 → `ASR_CANCEL(follow-timeout)`；还在录 → 强制收尾 |
@@ -234,7 +234,7 @@ L2 设置页「提前判停」是唯一真相，启动、保存设置、L1 版�
   └─ L2 只播自己的声音；原厂闲聊播报已在 L1 里被抑制
 
 一轮语音的灯环与音乐（v3，L2 的 VoiceSession 负责）:
-  WAKE       → L2 暂停音乐（记「语音让路」）   灯：原厂唤醒灯
+  WAKE       → L2 暂停音乐（记「语音让路」）   灯：L2 主动下发 loading（2 秒保活）
   听懂文本   →                                 灯：loading（思考中）
   开始播报   →                                 灯：回到常亮效果
   播完/取消  → 恢复被让路的音乐                灯：常亮效果
@@ -260,7 +260,7 @@ L2 设置页「提前判停」是唯一真相，启动、保存设置、L1 版�
 | 限制 | 原因 |
 |---|---|
 | 广播没有发送方 uid 校验 | Android 5.1 的 `BroadcastReceiver` 拿不到 `getCallingUid()`；真要拦只能靠签名级权限，但两边签名不同 |
-| 灯环没有任意 RGB | 原厂只暴露 5 种预置效果，没有颜色参数接口 |
-| 没有 SPEAK 命令 | L2 用 HTTP TTS + `MediaPlayer` 直接播，全链路自己控，不借原厂 TTS（避免 audio 锁） |
-| 没有 SYS_MODE / VOICE / WAKE | 这三个要动 `ISysPrivate`，收益低、风险高，本期不做 |
+| 灯环没有任意 RGB | 原厂只暴露 6 种预置效果（含 `scan`），没有颜色参数接口 |
+| SPEAK 命令存在但非主路 | L2 主路用 HTTP TTS + `MediaPlayer`；`SPEAK` 用于让 L1 播原厂 TTS 的回执场景，避免误用会引发 audio 锁 |
+| 没有 SYS_MODE / VOICE 的 ISysPrivate 控制 | 这两个要动 `ISysPrivate`，收益低、风险高，本期不做；`WAKE` 是 L1→L2 广播，已存在 |
 | 播放进度不跨包 | 播放由 L2 自己的 `MediaPlayer` 负责；原厂/蓝牙/DLNA 播放不受我们控制 |

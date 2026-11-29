@@ -1056,7 +1056,11 @@ public final class IntentRouter {
             return "灯环没连上 L1。";
         }
         // 记成常亮效果：这一轮结束后灯环回到它，而不是被思考灯/唤醒灯冲掉
-        svc.session().setAmbient(effect);
+        boolean sent = svc.session().setAmbient(effect);
+        // 下发失败不能说「灯亮了」。LIGHT_RESULT 回执是异步的，念话术时它通常还没到，
+        // 拿它当同步判断会把成功说成失败，所以这里只认「广播发出去」这个同步结果；
+        // 真实执行结果由网页的 receiptOk / /light/state 呈现。
+        if (!sent) return "灯环指令没发出去。";
         if (effect == LightEffect.OFF) return "灯关了。";
         if (effect == LightEffect.DORMANT) return "微光。";
         if (effect == LightEffect.LOADING) return "呼吸灯。";

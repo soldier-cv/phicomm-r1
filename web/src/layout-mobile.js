@@ -94,7 +94,7 @@ ${bottomNavHtml}
     </div>
   </nav>
 
-  <script src="../assets/r1-engine.js"></script>
+  <script src="../assets/r1-engine.js?v=0.5.3"></script>
   <script>
     R1.onStateChange(function(st) {
       const modeEl = document.getElementById('mHdrModeText');

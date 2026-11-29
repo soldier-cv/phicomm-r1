@@ -228,6 +228,8 @@ public final class Tools {
                 MainService svc = MainService.get();
                 if (svc == null || !svc.l1Alive()) return fail("灯环没连上 L1。");
                 boolean sent = svc.session().setAmbient(e);
+                // 只认「广播发出去」这个同步结果：LIGHT_RESULT 回执异步到达，念话术时还没到，
+                // 拿它判断会误报失败。执行结果以网页的 receiptOk / /light/state 为准。
                 return sent ? ok(e == LightEffect.OFF ? "灯环已关闭。" : "灯环已切到" + e.label() + "。")
                         : fail("灯环指令没发出去。");
             }

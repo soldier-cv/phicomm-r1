@@ -152,7 +152,7 @@ adb -s <IP>:5555 shell "cat /data/local/tmp/l1.log"     # 期望 Success
 |---|---|
 | 不能加 `<receiver>` / `<service>` / `<permission>` | 改 manifest 会让 Janus 的 v1 摘要失配 |
 | 所有接收器只能运行时注册 | 同上；`Bridge.init()` 里 `registerReceiver` |
-| 灯环只有 5 种预置效果 | 原厂没暴露颜色参数 |
+| 灯环只有 6 种预置效果（含流光） | 原厂没暴露颜色参数 |
 | 唤醒词不能改 | 唤醒是原厂本地 KWS，词表在包内 |
 | L1 的改动成本高 | 每次改都要重打包 31 MB + 推送约 100 秒 + 安装 45 秒；**能放 L2 就别放 L1** |
 | L1 不播 TTS | 播报统一由 L2 的 HTTP TTS 负责，避免两套声音打架 |

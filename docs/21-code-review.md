@@ -119,8 +119,8 @@ logcat "FATAL EXCEPTION"  → 0
 
 ## 2026-11-08 等待语音输入的灯环 + 投屏接收端未启动（类别：设计取舍 + 未知问题）
 
-- 灯环：原厂 `PhicommLightController` 只有 off/loading/wakeup/dormant/net + 24 段唤醒灯位，**没有 RGB**，颜色由固件定。选 `loading`（呼吸）作「聆听」态，与原厂 `onRecognizeStart` 一致。
-- 断点在哪：续听走的是 `continueListening()`，它把灯环设回 `ambient`（默认 OFF）——所以「等你说」的时候灯是灭的。原厂引擎判停时会 `turnOffLoadingLight`，因此聆听态每 2 秒保活一次。
+- 灯环：原厂 `PhicommLightController` 只有 off/loading/wakeup/dormant/net/scan + 24 段唤醒灯位，**没有 RGB**，颜色由固件定。选 `loading`（呼吸）作「聆听」态，与原厂 `onRecognizeStart` 一致。
+- 更正（2026-11-29）：续听 `continueListening()` 实际下发的是 `LOADING` 并开启保活，不是设回 `ambient`；旧结论已失效。原厂引擎判停时会 `turnOffLoadingLight`，因此聆听态每 2 秒保活一次。
 - 同一效果重复下发时 L1 跳过 24 段清除（那是 24 次 IPC，录音线程旁边白烧 CPU）；`off` 仍强制清。
 - 播报文本：`cleanForSpeech` 把 `~` 直接删掉，「6~12℃」念成「六百一十二度」（实测 2026-11-08 10:52）。数字之间的 `~ - ～ —` 统一换成「到」。
 - 投屏：`com.phicomm.speaker.player` 的 DLNA/AirPlay 接收端**没有启动**——实测只开 5555/8686 两个 TCP 端口，DLNA 描述端口与 AirPlay 7000 全关。`DlnaPlayerService`/`AirPlayerService` 是 `exported=false`，外部无法 bind。原厂只在「播放停止→等待投屏」状态迁移里调 `startServer()`（`EasyPlayer.bootAllExternalConnectPlayer`），开机时不会走到。

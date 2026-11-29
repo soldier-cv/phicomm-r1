@@ -173,20 +173,22 @@ function getMobileHome() {
             <span class="material-symbols-outlined text-[14px] text-primary">&#xE88E;</span>
             <span class="font-label-xs text-label-xs text-on-surface">系统体检</span>
           </button>
-          <button onclick="R1.setLight('wakeup')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-high/80 border border-primary/30 hover:border-primary/50 text-secondary hover:text-primary shrink-0 active:scale-95 transition-all shadow-[0_1px_3px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(253,211,133,0.15)]">
+          <button onclick="R1.setLight('wakeup', true)" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-high/80 border border-primary/30 hover:border-primary/50 text-secondary hover:text-primary shrink-0 active:scale-95 transition-all shadow-[0_1px_3px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(253,211,133,0.15)]">
             <span class="material-symbols-outlined text-[14px] text-primary">&#xE0F0;</span>
             <span class="font-label-xs text-label-xs text-on-surface">开灯</span>
           </button>
-          <button onclick="R1.setLight('off')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-high/80 border border-primary/30 hover:border-primary/50 text-secondary hover:text-primary shrink-0 active:scale-95 transition-all shadow-[0_1px_3px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(253,211,133,0.15)]">
+          <button onclick="R1.setLight('off', true)" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-high/80 border border-primary/30 hover:border-primary/50 text-secondary hover:text-primary shrink-0 active:scale-95 transition-all shadow-[0_1px_3px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(253,211,133,0.15)]">
             <span class="material-symbols-outlined text-[14px] text-primary">&#xE0F1;</span>
             <span class="font-label-xs text-label-xs text-on-surface">关灯</span>
           </button>
-          <button onclick="R1.setLight('scan')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-high/80 border border-primary/30 hover:border-primary/50 text-secondary hover:text-primary shrink-0 active:scale-95 transition-all shadow-[0_1px_3px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(253,211,133,0.15)]">
+          <button onclick="R1.setLight('scan', true)" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-high/80 border border-primary/30 hover:border-primary/50 text-secondary hover:text-primary shrink-0 active:scale-95 transition-all shadow-[0_1px_3px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(253,211,133,0.15)]">
             <span class="material-symbols-outlined text-[14px] text-primary">&#xE3F0;</span>
             <span class="font-label-xs text-label-xs text-on-surface">流光</span>
           </button>
+          <button onclick="R1.setLightAmbient()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-b from-surface-container-high to-surface-container border border-primary/45 text-primary font-label-xs text-label-xs font-mono shrink-0 active:scale-95 shadow-[0_1px_3px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(253,211,133,0.25)]">设为常亮</button>
         </div>
         <div class="flex items-center gap-2 flex-wrap px-1">
+          <span id="mLightAmbientBadge" class="px-2.5 py-1 rounded-full bg-surface-container-lowest border border-primary/30 text-primary font-label-xs text-label-xs font-mono">常亮：--</span>
           <button type="button" id="castDlnaBadge" onclick="R1.toggleCast('dlna')" class="px-2.5 py-1 rounded-full bg-surface-container-lowest border border-outline-variant/50 text-secondary font-label-xs text-label-xs font-mono">DLNA</button>
           <button type="button" id="castAirplayBadge" onclick="R1.toggleCast('airplay')" class="px-2.5 py-1 rounded-full bg-surface-container-lowest border border-outline-variant/50 text-secondary font-label-xs text-label-xs font-mono">AirPlay</button>
           <button type="button" id="btPairBtn" onclick="R1.pairBluetooth()" class="px-2.5 py-1 rounded-full bg-surface-container-lowest border border-outline-variant/50 text-secondary font-label-xs text-label-xs font-mono">蓝牙配对</button>
@@ -218,6 +220,8 @@ function getMobileHome() {
   const script = `
   <script>
     (function() {
+      R1.refreshLightAmbient();
+      setTimeout(function() { R1.refreshLightAmbient(); }, 1500);
       R1.refreshCast();
       const inp = document.getElementById('mHomeInput');
       const btn = document.getElementById('mHomeSend');
@@ -422,7 +426,7 @@ function getMobileMusic() {
       <div class="flex items-center justify-between gap-2 overflow-x-auto pb-1" id="mMusicSrcTabs">
         <div class="flex items-center gap-1.5">
           <button data-src="all" onclick="R1.setMusicSource('all')" class="m-src px-3 py-1.5 rounded-full bg-primary/20 border border-primary/50 text-primary font-label-xs text-label-xs font-mono shrink-0">全部音源</button>
-          <button data-src="local" onclick="R1.setMusicSource('local')" class="m-src px-3 py-1.5 rounded-full bg-surface-container-high border border-white/10 text-secondary font-label-xs text-label-xs font-mono shrink-0">本机</button>
+          <button data-src="local" onclick="R1.setMusicSource('local')" class="m-src px-3 py-1.5 rounded-full bg-surface-container-high border border-white/10 text-secondary font-label-xs text-label-xs font-mono shrink-0">本机文件</button>
           <button data-src="stream" onclick="R1.setMusicSource('stream')" class="m-src px-3 py-1.5 rounded-full bg-surface-container-high border border-white/10 text-secondary font-label-xs text-label-xs font-mono shrink-0">网络</button>
         </div>
         <button id="mBtnAddStream" class="px-3 py-1.5 rounded-full bg-gradient-to-b from-surface-container-high to-surface-container border border-primary/45 text-primary font-label-xs text-label-xs font-mono shrink-0">添加链接</button>
@@ -436,10 +440,11 @@ function getMobileMusic() {
             <span class="font-headline-sm text-headline-sm text-on-surface font-semibold shrink-0">云音乐</span>
             <button id="m-cloudSrcNetease" onclick="R1.setCloudSource('netease')" class="px-2 py-0.5 rounded-full font-label-xs text-label-xs font-mono shrink-0 border transition-all bg-primary/20 border-primary/60 text-primary font-bold">网易云</button>
             <button id="m-cloudSrcQQ" onclick="R1.setCloudSource('qq')" class="px-2 py-0.5 rounded-full font-label-xs text-label-xs font-mono shrink-0 border transition-all bg-surface-container-lowest border-primary/20 text-secondary">QQ</button>
-<button id="m-cloudSrcSongloft" onclick="R1.setCloudSource('songloft')" class="px-2 py-0.5 rounded-full font-label-xs text-label-xs font-mono shrink-0 border transition-all bg-surface-container-lowest border-primary/20 text-secondary">本地库</button>
+<button id="m-cloudSrcSongloft" onclick="R1.setCloudSource('songloft')" class="px-2 py-0.5 rounded-full font-label-xs text-label-xs font-mono shrink-0 border transition-all bg-surface-container-lowest border-primary/20 text-secondary">自建曲库</button>
+            <span class="font-label-xs text-label-xs text-secondary/70 shrink-0">凭据：</span>
             <span id="mCloudLoginState" class="px-2 py-0.5 rounded-full bg-surface-container-lowest border border-primary/30 text-secondary font-label-xs text-label-xs font-mono shrink-0">未登录</span>
           </div>
-          <button onclick="R1.cloudSetCookie()" class="px-3 py-1.5 rounded-full bg-gradient-to-b from-surface-container-high to-surface-container border border-primary/45 text-primary font-label-xs text-label-xs font-mono shrink-0 active:scale-95">登录</button>
+          <button id="mCloudLoginBtn" onclick="R1.cloudSetCookie()" class="px-3 py-1.5 rounded-full bg-gradient-to-b from-surface-container-high to-surface-container border border-primary/45 text-primary font-label-xs text-label-xs font-mono shrink-0 active:scale-95">登录</button>
         </div>
 
         <div class="flex items-center gap-2">
@@ -512,7 +517,7 @@ function getMobileMusic() {
         </div>
         <div class="flex items-center gap-3 flex-wrap">
           <span class="font-label-xs text-label-xs text-secondary/70 font-mono">点歌音源</span>
-          <label class="flex items-center gap-1.5 cursor-pointer font-label-xs text-label-xs text-secondary"><input id="mMpSongloft" type="checkbox" class="w-4 h-4" onchange="R1.toggleMusicProvider('songloft')">本地库</label>
+          <label class="flex items-center gap-1.5 cursor-pointer font-label-xs text-label-xs text-secondary"><input id="mMpSongloft" type="checkbox" class="w-4 h-4" onchange="R1.toggleMusicProvider('songloft')">自建曲库 (Songloft)</label>
           <label class="flex items-center gap-1.5 cursor-pointer font-label-xs text-label-xs text-secondary"><input id="mMpNetease" type="checkbox" class="w-4 h-4" onchange="R1.toggleMusicProvider('netease')">网易云</label>
           <label class="flex items-center gap-1.5 cursor-pointer font-label-xs text-label-xs text-secondary"><input id="mMpQq" type="checkbox" class="w-4 h-4" onchange="R1.toggleMusicProvider('qq')">QQ</label>
         </div>
@@ -529,11 +534,28 @@ function getMobileMusic() {
         R1.seekByRatio((e.clientX - r.left) / r.width);
       });
 
+      // 云音乐搜索框：Enter 直接搜索，与桌面端保持一致。
+      const mCloudInput = document.getElementById('mCloudSearchInput');
+      if (mCloudInput) {
+        mCloudInput.addEventListener('keydown', function(e) {
+          if (e.key === 'Enter') R1.cloudSearch();
+        });
+      }
+
+      // 添加音频流统一走页面内弹窗，不再使用原生 prompt。
       document.getElementById('mBtnAddStream').addEventListener('click', function() {
-        const url = prompt('音频链接');
-        if (!url || !url.trim()) return;
-        const title = prompt('曲目名称:', '网络音频流') || '网络音频流';
-        R1.addStream(url.trim(), title.trim());
+        R1.openModal({
+          title: '添加网络音频流',
+          desc: '输入音箱可直接拉取的 HTTP/HTTPS 音频流或电台链接。',
+          confirmText: '添加并播放',
+          fields: [
+            { name: 'url', label: '音频流链接', type: 'url', mono: true, placeholder: 'http://example.com/stream.mp3' },
+            { name: 'title', label: '曲目 / 电台名称', type: 'text', placeholder: '网络音频流', value: '网络音频流' }
+          ]
+        }).then(function(res) {
+          if (!res || !(res.url || '').trim()) return;
+          R1.addStream(res.url.trim(), (res.title || '网络音频流').trim());
+        });
       });
 
       let lastLyrSig = '';
@@ -545,7 +567,13 @@ function getMobileMusic() {
           if (!btn) return;
           e.stopPropagation();
           const url = btn.getAttribute('data-remove-stream');
-          if (url && confirm('确认移除该音频流？')) R1.removeStream(url);
+          if (!url) return;
+          R1.confirmModal({
+            title: '移除网络音频流',
+            desc: '确认从列表中移除该音频流链接？',
+            confirmText: '确认移除',
+            danger: true
+          }).then(function(ok) { if (ok) R1.removeStream(url); });
         });
       }
       R1.onStateChange(function(st) {

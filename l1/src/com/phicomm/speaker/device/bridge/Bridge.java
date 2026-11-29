@@ -1444,17 +1444,25 @@ public final class Bridge {
             }
             if ("scan".equals(m)) {
                 startScan();
+                // 扫描态也要记进 sLastLight：否则从 scan 切回 loading 时比较会误判成
+                // 「同效果」，跳过 24 段清理，残留的 index 灯就变成关不掉的白光。
+                sLastLight = m;
             } else {
-                // 先让流光线程退出，再把 24 段唤醒灯全部清掉；
-                // 否则残留的 index 灯会盖住呼吸/休眠效果，看起来就是“白光长亮”。
+                // 先让流光线程退出，再按下面的条件清 24 段唤醒灯；
+                // 残留的 index 灯会盖住呼吸/休眠效果，看起来就是“白光长亮”。
                 stopScan();
-                // L2 在「等用户说话」时会每 2 秒保活一次同一个效果。
-                // 同一个效果重复下发时不必再清 24 段唤醒灯（那是 24 次 IPC，
-                // 在录音线程旁边白烧 CPU），只把目标效果重新点亮即可。
-                if (!m.equals(sLastLight) || "off".equals(m)) {
+                // 只有 loading 同效果保活允许跳过清理，省掉 24 次 IPC。
+                // 从 scan 切走必须无条件清：scan 点亮的是 24 段 index 灯，
+                // 跟 sLastLight 的字面比较无关，不能靠「m.equals(sLastLight)」蒙混过关。
+                boolean loadingRepeat = "loading".equals(m) && "loading".equals(sLastLight);
+                if (!loadingRepeat) {
                     cls.getMethod("turnOffALLWakeupLight").invoke(ctl);
                 }
-                cls.getMethod("turnOffLoadingLight").invoke(ctl);
+                // 同效果 loading 保活只补一次点亮，不再关开折腾（保活就靠点亮那一下维持）；
+                // 切到别的效果时必须关掉呼吸灯，否则两种效果会叠在一起。
+                if (!loadingRepeat) {
+                    cls.getMethod("turnOffLoadingLight").invoke(ctl);
+                }
                 if ("loading".equals(m)) {
                     cls.getMethod("turnOnLoadingLight").invoke(ctl);
                 } else if ("wakeup".equals(m)) {
@@ -1711,6 +1719,20 @@ public final class Bridge {
     private static final int PROBE_BYTES = PCM_RATE * 2 * 2 * 6 / 10;
     /** 唤醒后多久之内开始的录音才算这一轮的命令，超时就不录了。 */
     private static final long WAKE_WINDOW_MS = 8000;
+    /**
+     * 唤醒轮看门狗：这么久既没开麦也没收到音频，就当作幽灵唤醒。
+     *
+     * <p>必须短于 WAKE_WINDOW_MS——等 8 秒窗口自然过期时，L2 早已点了好几轮
+     * LOADING 保活，用户看到的是灯一直亮、喊它没反应（docs/25 D6）。
+     */
+    private static final long WAKE_NO_AUDIO_MS = 5000;
+    /**
+     * WAKE 去抖窗口：这么短时间内的重复唤醒，若上一轮始终没有音频就忽略。
+     *
+     * <p>误唤醒往往连着来好几条，每条都会让 L2 开一轮 LOADING；只压「上一轮没录音」的，
+     * 用户真的连续喊两次（上一轮有音频）仍然放行。
+     */
+    private static final long WAKE_DEBOUNCE_MS = 1500;
 
     /*
      * 判停参数（两种轮次分开）。
@@ -1796,6 +1818,19 @@ public final class Bridge {
     private static volatile boolean sExpectCommand;
     private static volatile long sWakeAt;
     /**
+     * 本轮唤醒后是否真的开麦/收到音频，供唤醒轮看门狗与 WAKE 去抖共用。
+     *
+     * <p>幽灵唤醒只有 WAKE 没有后续，靠它在 5 秒后把这一轮收掉，不再等 90 秒兜底。
+     */
+    private static volatile boolean sWakeAudioSeen;
+    /**
+     * 上一次真正 WAKE 的时刻，只由 onWakeup 更新。
+     *
+     * <p>不能复用 sWakeAt：续听/打断也会写它，其中续听写的是未来时刻（避让尾音），
+     * 拿去算去抖会把紧接着的真实唤醒误判成连发而丢掉。
+     */
+    private static volatile long sLastWakeAt;
+    /**
      * 当前（待开始或进行中的）这一轮是不是续听。
      *
      * <p>续听不再调 {@code enterASR}：实测它触发的录音是静音（单声道、10 秒、peak≈170），
@@ -1809,6 +1844,34 @@ public final class Bridge {
     private static volatile int sFollowSeq;
 
     /**
+     * 唤醒轮看门狗：只做判定，取消广播放到锁外发（别占着录音锁做 IPC）。
+     *
+     * <p>跑在主线程。真正开麦/收到音频时由 {@link #noteWakeAudio()} 移除；
+     * 这里再查一次状态，兜住「回调正在执行、removeCallbacks 来不及」的竞态。
+     */
+    private static final Runnable sWakeWatchdog = new Runnable() {
+        @Override
+        public void run() {
+            synchronized (sWavLock) {
+                if (!sExpectCommand || sFollowUp || sWakeAudioSeen || sWavOut != null) {
+                    // 这一轮已经结束、转成了续听、开过麦或有音频，都不算幽灵唤醒
+                    return;
+                }
+                // 幽灵唤醒：WAKE 发出去了，但既没开麦也没音频。不让 L2 空点 LOADING 等 90 秒。
+                sExpectCommand = false;
+            }
+            Log.w(TAG, "唤醒后 " + WAKE_NO_AUDIO_MS + "ms 无开麦/音频，判为幽灵唤醒");
+            sendAsrCancel("wake-no-audio");
+        }
+    };
+
+    /** 记下本轮真的开麦/收到音频：撤掉唤醒轮看门狗，免得把正常会话当成幽灵唤醒。 */
+    private static void noteWakeAudio() {
+        sWakeAudioSeen = true;
+        main().removeCallbacks(sWakeWatchdog);
+    }
+
+    /**
      * 原厂唤醒成功时调用（{@code NLUDispatcher.onWakeupResult} 的补丁）。
      *
      * <p>只记一个「接下来这段录音要录」的标记：原厂每几秒就会开合一次麦克风做唤醒轮询，
@@ -1818,6 +1881,16 @@ public final class Bridge {
      * @since 2026-11-01 19:10 星期日
      */
     public static void onWakeup() {
+        synchronized (sWavLock) {
+            long now = System.currentTimeMillis();
+            // 去抖：上一轮刚唤醒却始终没开麦/没录音，说明是误唤醒连发。
+            // 不压的话每条 WAKE 都会让 L2 开一轮 LOADING，堆出好几个幽灵会话。
+            // 上一轮有音频（用户真连续喊）就放行，不影响正常连续唤醒。
+            if (now - sLastWakeAt < WAKE_DEBOUNCE_MS && !sWakeAudioSeen && sWavOut == null) {
+                Log.i(TAG, "WAKE 去抖：上一轮无音频，忽略重复唤醒");
+                return;
+            }
+        }
         // 唤醒那一刻原厂会播「唤醒提示音」；压制轮询如果此时 cancelTTS，
         // 会把引擎连带取消（实测 engine_stop），所以立刻关闭这个窗口
         sSuppressUntil = 0;
@@ -1835,8 +1908,15 @@ public final class Bridge {
             sFollowSeq++;
             sExpectCommand = true;
             sWakeAt = System.currentTimeMillis();
+            sLastWakeAt = sWakeAt;
+            // 重置音频标记：新一轮要重新观察有没有真的开麦/录音
+            sWakeAudioSeen = false;
         }
         sendWake();
+        // 5 秒内没有开麦/音频就通知 L2 收尾，别让 LOADING 空亮到 90 秒兜底。
+        // 先移旧回调，防止连续唤醒时主线程上排着多条看门狗。
+        main().removeCallbacks(sWakeWatchdog);
+        main().postDelayed(sWakeWatchdog, WAKE_NO_AUDIO_MS);
     }
 
     /**
@@ -1936,6 +2016,10 @@ public final class Bridge {
                     verdict = writePcmLocked(rest, rest.length);
                 }
             } else {
+                // 音频正写进这一轮的文件：确实收到了，撤掉唤醒轮看门狗（只在第一次标记，避免每帧都调）。
+                if (!sWakeAudioSeen) {
+                    noteWakeAudio();
+                }
                 verdict = writePcmLocked(buf, len);
             }
         }
@@ -2130,6 +2214,9 @@ public final class Bridge {
         if (ctx == null) {
             return;
         }
+        // 真的要为这一轮建录音文件了：开麦/音频已经落地，撤掉唤醒轮看门狗，
+        // 否则 5 秒后会把正在录的正常会话当成幽灵唤醒取消掉。
+        noteWakeAudio();
         closeQuietly();
         try {
             // 每轮一个独立文件：以前固定用 r1asr.wav 每轮覆盖，实测 2026-11-04 21:29

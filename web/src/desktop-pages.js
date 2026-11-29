@@ -214,13 +214,17 @@ function getDesktopHome() {
               </div>
 
               <div class="r1-col" style="gap:8px;padding-top:10px;border-top:1px solid var(--r1-border-subtle);">
-                <span class="r1-subtle" style="font-size:12px;font-weight:600;">音箱灯环</span>
+                <div class="r1-row-between">
+                  <span class="r1-subtle" style="font-size:12px;font-weight:600;">音箱灯环 · 点击预览</span>
+                  <span id="lightAmbientBadge" class="r1-badge">常亮：--</span>
+                </div>
                 <div class="r1-row-wrap">
-                  <button type="button" onclick="R1.setLight('wakeup')" class="r1-chip"><span class="material-symbols-outlined" aria-hidden="true">&#xE0F0;</span>唤醒色</button>
-                  <button type="button" onclick="R1.setLight('loading')" class="r1-chip">呼吸灯</button>
-                  <button type="button" onclick="R1.setLight('dormant')" class="r1-chip">休眠微光</button>
-                  <button type="button" onclick="R1.setLight('scan')" class="r1-chip"><span class="material-symbols-outlined" aria-hidden="true">&#xE3F0;</span>流光</button>
-                  <button type="button" onclick="R1.setLight('off')" class="r1-chip"><span class="material-symbols-outlined" aria-hidden="true">&#xE0F1;</span>关闭</button>
+                  <button type="button" onclick="R1.setLight('wakeup', true)" class="r1-chip"><span class="material-symbols-outlined" aria-hidden="true">&#xE0F0;</span>唤醒色</button>
+                  <button type="button" onclick="R1.setLight('loading', true)" class="r1-chip">呼吸灯</button>
+                  <button type="button" onclick="R1.setLight('dormant', true)" class="r1-chip">休眠微光</button>
+                  <button type="button" onclick="R1.setLight('scan', true)" class="r1-chip"><span class="material-symbols-outlined" aria-hidden="true">&#xE3F0;</span>流光</button>
+                  <button type="button" onclick="R1.setLight('off', true)" class="r1-chip"><span class="material-symbols-outlined" aria-hidden="true">&#xE0F1;</span>关闭</button>
+                  <button type="button" onclick="R1.setLightAmbient()" class="r1-btn r1-btn-tonal r1-btn-sm">设为常亮</button>
                 </div>
               </div>
             </section>
@@ -259,6 +263,10 @@ function getDesktopHome() {
   const script = `
   <script>
     (function() {
+      // 页面打开就回显设备当前的灯环常亮偏好，不等用户先点一次预览。
+      // 不依赖 state.online：它在首屏还是 false，等同步完成后才变 true。
+      R1.refreshLightAmbient();
+      setTimeout(function() { R1.refreshLightAmbient(); }, 1500);
       R1.refreshCast();
       var cmdInput = document.getElementById('cmdInput');
       var sendBtn = document.getElementById('sendBtn');
@@ -710,11 +718,12 @@ function getDesktopMusic() {
                 <div class="r1-seg" aria-label="搜索音乐源">
                   <button type="button" id="cloudSrcNetease" onclick="R1.setCloudSource('netease')" class="r1-seg-btn is-active" aria-pressed="true">网易云</button>
                   <button type="button" id="cloudSrcQQ" onclick="R1.setCloudSource('qq')" class="r1-seg-btn" aria-pressed="false">QQ 音乐</button>
-                  <button type="button" id="cloudSrcSongloft" onclick="R1.setCloudSource('songloft')" class="r1-seg-btn" aria-pressed="false">本地库</button>
+                  <button type="button" id="cloudSrcSongloft" onclick="R1.setCloudSource('songloft')" class="r1-seg-btn" aria-pressed="false">自建曲库</button>
                 </div>
                 <div class="r1-row" style="gap:8px;">
+                  <span class="r1-subtle" style="font-size:12px;">凭据：</span>
                   <span id="cloudLoginState" class="r1-badge">未登录</span>
-                  <button type="button" onclick="R1.cloudSetCookie()" class="r1-btn r1-btn-tonal r1-btn-sm">登录 / 配置</button>
+                  <button type="button" id="cloudLoginBtn" onclick="R1.cloudSetCookie()" class="r1-btn r1-btn-tonal r1-btn-sm">登录 / 配置</button>
                 </div>
               </div>
 
@@ -742,7 +751,7 @@ function getDesktopMusic() {
 
               <div class="r1-search-bar">
                 <span class="material-symbols-outlined r1-primary-text" style="font-size:18px;" aria-hidden="true">&#xE03D;</span>
-                <input id="musicSearchInput" type="text" placeholder="按歌名或歌手过滤当前曲库..." aria-label="过滤本地曲库">
+                <input id="musicSearchInput" type="text" placeholder="按歌名或歌手过滤当前曲库..." aria-label="过滤本机文件与音频流">
               </div>
 
               <div id="musicPlaylistBox" class="r1-col" style="gap:8px;max-height:380px;overflow-y:auto;"></div>
@@ -754,7 +763,7 @@ function getDesktopMusic() {
               <div class="r1-row-wrap" style="gap:14px;">
                 <label class="r1-row" style="gap:6px;cursor:pointer;font-size:13px;" for="mpSongloft">
                   <input id="mpSongloft" type="checkbox" onchange="R1.toggleMusicProvider('songloft')" style="accent-color:var(--r1-primary);width:15px;height:15px;">
-                  <span>本地曲库</span>
+                  <span>自建曲库 (Songloft)</span>
                 </label>
                 <label class="r1-row" style="gap:6px;cursor:pointer;font-size:13px;" for="mpNetease">
                   <input id="mpNetease" type="checkbox" onchange="R1.toggleMusicProvider('netease')" style="accent-color:var(--r1-primary);width:15px;height:15px;">

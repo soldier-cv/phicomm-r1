@@ -141,6 +141,15 @@ public class Config {
     public String musicProviders = "songloft,netease,qq";
 
     /**
+     * 灯环常亮效果，协议值见 {@link LightEffect}（off/loading/wakeup/dormant/net/scan）。
+     *
+     * <p>默认 off：扫描/呼吸灯是语音轮里的临时状态，不能当成开机常亮（会一直亮着扰民）。
+     * 读写统一经过 {@link #validLightEffect(String)}，非法值回落 off、不下发给 L1。
+     * 偏好属于设备而非浏览器，所以存 SP 而不是 localStorage（docs/25 D4）。
+     */
+    public String lightEffect = LightEffect.OFF.value();
+
+    /**
      * Songloft 本地曲库根地址（如 {@code http://192.168.1.100:58091}）。
      * 为空表示未启用；与 {@link #songloftToken} 同时非空才会参与点歌，见 {@link SongloftProvider#isReady}。
      */
@@ -225,6 +234,7 @@ public class Config {
         c.neteaseCookie = sp.getString("neteaseCookie", "");
         c.qqCookie = sp.getString("qqCookie", "");
         c.musicProviders = sp.getString("musicProviders", c.musicProviders);
+        c.lightEffect = validLightEffect(sp.getString("lightEffect", c.lightEffect));
         c.songloftUrl = sp.getString("songloftUrl", "");
         c.songloftToken = sp.getString("songloftToken", "");
         c.alarms = sp.getString("alarms", "[]");
@@ -291,6 +301,7 @@ public class Config {
                 .putString("neteaseCookie", c.neteaseCookie)
                 .putString("qqCookie", c.qqCookie)
                 .putString("musicProviders", c.musicProviders)
+                .putString("lightEffect", c.lightEffect)
                 .putString("songloftUrl", c.songloftUrl)
                 .putString("songloftToken", c.songloftToken)
                 .putString("alarms", c.alarms)
@@ -349,6 +360,8 @@ public class Config {
             o.put("weatherJwtPub", nz(weatherJwtPub));
             o.put("songloftUrl", nz(songloftUrl));
             o.put("musicProviders", nz(musicProviders));
+            // 非敏感偏好：导出/网页读取都带上，换机迁移能恢复灯环设置
+            o.put("lightEffect", nz(lightEffect));
             try {
                 o.put("alarms", new JSONArray(alarms));
             } catch (Throwable t) {
@@ -481,6 +494,11 @@ public class Config {
             if (kept.length() > 0) musicProviders = kept.toString();
         }
 
+        // 灯环偏好：只接受 LightEffect 已定义的协议值，未知值回落 off（别把非法值发给 L1）
+        if (o.has("lightEffect")) {
+            lightEffect = validLightEffect(o.optString("lightEffect", lightEffect));
+        }
+
         if (o.has("alarms")) {
             JSONArray arr = o.optJSONArray("alarms");
             if (arr != null && arr.length() <= 50) alarms = arr.toString();
@@ -509,6 +527,16 @@ public class Config {
     public static int clampMaxTokens(int value) {
         if (value < 32) return 32;
         return Math.min(value, 2048);
+    }
+
+    /**
+     * 灯环协议值归一：值只在 {@link LightEffect} 枚举里定义，未知值回落 off。
+     *
+     * <p>不回落到原值也不当 null：宁可关灯也不能把网页拼错的值广播给 L1（L1 的 switch 不认会异常）。
+     */
+    private static String validLightEffect(String v) {
+        LightEffect e = LightEffect.of(v);
+        return e == null ? LightEffect.OFF.value() : e.value();
     }
 
     /** 密钥掩码：页面回传的 {@code ***} 不能写回数据库。 */

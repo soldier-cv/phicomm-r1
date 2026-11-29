@@ -186,6 +186,14 @@ public class MainService extends Service {
 
     /** 太短取消的收尾延迟：原厂常先甩一个几十毫秒的空轮，紧接着才是正式那句。 */
     private static final long SHORT_CANCEL_GRACE_MS = 1500;
+    /**
+     * 唤醒后「始终没拿到录音」的兜底（幽灵会话，docs/25 D6）。
+     *
+     * <p>误唤醒/原厂引擎卡住时会发 WAKE，L2 点亮 loading 并 2 秒保活，但既没有 ASR_AUDIO
+     * 也没有 ASR_CANCEL，以前只能等 VoiceSession 的 90 秒兜底层强制收场——期间灯一直转、
+     * 音乐一直停，非常明显。这里加一层短超时让它尽快回到常亮效果。
+     */
+    private static final long WAKE_NO_AUDIO_MS = 9000;
     /** 回收原厂 AirSkill 的间隔：它开机必起，且云已下线、只会在日志里刷 ENOENT。 */
     private static final long RECLAIM_INTERVAL_MS = 15 * 60 * 1000L;
 
@@ -237,6 +245,17 @@ public class MainService extends Service {
 
     /** 待收尾的取消原因；新录音一来就作废。 */
     private volatile String pendingCancelReason;
+
+    /** 唤醒后无录音的短兜底：到点还没开麦就以「wake-no-audio」收尾，让灯回常亮。 */
+    private final Runnable noAudioEnd = new Runnable() {
+        @Override
+        public void run() {
+            if (!wakeGotAudio) {
+                Log.w(TAG, "唤醒后 " + WAKE_NO_AUDIO_MS / 1000 + " 秒仍无录音，按幽灵会话收尾（wake-no-audio）");
+                session.end("wake-no-audio");
+            }
+        }
+    };
 
     @Override
     public void onCreate() {
@@ -309,6 +328,9 @@ public class MainService extends Service {
         bridge = new BridgeReceiver();
         registerReceiver(bridge, new IntentFilter(BridgeProtocol.ACTION_EVENT));
         Log.i(TAG, "L1 桥接收器已注册: " + BridgeProtocol.ACTION_EVENT);
+        // 接收器就绪后再同步一次常亮灯环：重启后 L1 的灯是灭的，把用户偏好点亮。
+        // 发的是 session.ambient()（默认 off），不会把扫描/呼吸灯当开机默认常亮。
+        L1Bridge.sendLight(this, session.ambient());
 
         alarms = new AlarmScheduler(this);
 
@@ -388,6 +410,8 @@ public class MainService extends Service {
         Log.w(TAG, "MainService onDestroy");
         instance = null;
         mainHandler.removeCallbacks(reclaimAirskill);
+        mainHandler.removeCallbacks(noAudioEnd);
+        mainHandler.removeCallbacks(pendingCancelEnd);
         if (wakeLock != null) {
             try {
                 if (wakeLock.isHeld()) wakeLock.release();
@@ -676,6 +700,9 @@ public class MainService extends Service {
         pendingNativeId = 0;
         mainHandler.removeCallbacks(pendingCancelEnd);
         pendingCancelReason = null;
+        // 幽灵会话看门狗：9 秒内既没开麦也没录音就收尾；收到录音/开麦后取消（见 onVoiceStart/onVoiceAudio）
+        mainHandler.removeCallbacks(noAudioEnd);
+        mainHandler.postDelayed(noAudioEnd, WAKE_NO_AUDIO_MS);
         pauseForVoice("唤醒");
         session.begin();
     }
@@ -694,6 +721,8 @@ public class MainService extends Service {
         wakeCancelled = true;
         emptyWakes = 0;
         awaitingFollowUp = false;
+        // 取消已接管本轮（含 too-short 的 1.5 秒宽限），别让短兜底在后面误报 wake-no-audio
+        mainHandler.removeCallbacks(noAudioEnd);
         Log.i(TAG, "本轮识别取消（" + (reason == null ? "未说明" : reason) + "），已释放录音会话");
         if (asrUploading.get() || sBusy) {
             return;
@@ -755,8 +784,9 @@ public class MainService extends Service {
      * @param path L1 正在写的 WAV 路径（只用于日志，整段上传在 onVoiceAudio）
      */
     public void onVoiceStart(final String path) {
-        // 新的一段录音开始了：取消「太短空轮」的延迟收尾
+        // 新的一段录音开始了：取消「太短空轮」的延迟收尾，以及唤醒后无录音的短兜底
         mainHandler.removeCallbacks(pendingCancelEnd);
+        mainHandler.removeCallbacks(noAudioEnd);
         pendingCancelReason = null;
         pauseForVoice("开始录音");
     }
@@ -772,6 +802,8 @@ public class MainService extends Service {
     public void onVoiceAudio(final String path) {
         wakeGotAudio = true;
         emptyWakes = 0;
+        // 录音到手，幽灵会话不成立：撤掉短兜底（90 秒总兜底仍由 VoiceSession 自己管）
+        mainHandler.removeCallbacks(noAudioEnd);
         final Config cfg = Config.load(this);
         if (!AsrClient.isConfigured(cfg)) {
             Log.w(TAG, "收到录音但没启用自建 ASR，忽略: " + path);

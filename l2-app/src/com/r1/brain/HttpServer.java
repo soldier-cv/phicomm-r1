@@ -786,15 +786,32 @@ public class HttpServer {
                 return;
             }
             MainService svc = MainService.get();
-            boolean ok = svc != null ? svc.session().setAmbient(effect) : L1Bridge.sendLight(ctx, effect);
+            boolean preview = "1".equals(q(query, "preview"));
+            boolean ok;
+            if (preview) {
+                // 预览：只让 L1 亮一下，不改 ambient（docs/25 D5）。
+                // 不能走 setAmbient——那是「设为常亮」，会被语音轮结束时的恢复逻辑覆盖回旧值。
+                ok = L1Bridge.sendLight(ctx, effect);
+            } else {
+                ok = svc != null ? svc.session().setAmbient(effect) : L1Bridge.sendLight(ctx, effect);
+            }
             r.put("ok", ok);
             r.put("mode", effect.value());
             r.put("l1", svc != null && svc.l1Alive());
+            // 回执异步到达：只有与本次 mode 一致时才带 receiptOk；否则让前端回落到 ok 字段，
+            // 避免拿上一条指令的回执把这次成功误报成失败。
+            if (effect.value().equals(L1Bridge.receiptMode())) {
+                r.put("receiptOk", L1Bridge.receiptOkFor(effect.value()));
+            }
+            r.put("ambient", svc != null ? svc.session().ambient().value() : LightEffect.OFF.value());
             send(out, ok ? 200 : 500, "application/json; charset=utf-8", r.toString().getBytes("UTF-8"));
             return;
         }
         if (path.equals("/api/v1/l1/light/state")) {
-            send(out, 200, "application/json; charset=utf-8", L1Bridge.stateJson().getBytes("UTF-8"));
+            MainService svc = MainService.get();
+            String ambient = svc != null ? svc.session().ambient().value() : LightEffect.OFF.value();
+            send(out, 200, "application/json; charset=utf-8",
+                    L1Bridge.stateJson(ambient).getBytes("UTF-8"));
             return;
         }
         // ---- 云音乐：Cookie 登录 / 搜索 / 播放（网易云 + QQ） ----

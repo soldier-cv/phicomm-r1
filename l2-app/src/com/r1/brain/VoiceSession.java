@@ -91,6 +91,10 @@ public final class VoiceSession {
 
     public VoiceSession(Context ctx) {
         this.ctx = ctx.getApplicationContext();
+        // 常亮效果从设备偏好恢复（docs/25 D4）：重启/换浏览器都一致。
+        // Config 已把非法值归一为 off，这里再做一次兜底，避免内存构造出非枚举值。
+        LightEffect saved = LightEffect.of(Config.load(this.ctx).lightEffect);
+        this.ambient = saved == null ? LightEffect.OFF : saved;
     }
 
     /**
@@ -100,9 +104,17 @@ public final class VoiceSession {
      * @return 指令是否发出
      */
     public boolean setAmbient(LightEffect effect) {
-        LightEffect e = effect == null ? LightEffect.OFF : effect;
+        final LightEffect e = effect == null ? LightEffect.OFF : effect;
         if (e.isAmbient()) {
             ambient = e;
+            // 偏好属于设备：设完常亮必须落盘，否则 L2 重启后回到 off，用户会以为设置没保存。
+            // 写入走 Config.update 的进程锁，和设置页其它字段同一条原子通道。
+            Config.update(ctx, new Config.Mutator() {
+                @Override
+                public void apply(Config c) {
+                    c.lightEffect = e.value();
+                }
+            });
         }
         return L1Bridge.sendLight(ctx, e);
     }

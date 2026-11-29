@@ -25,6 +25,15 @@ public final class L1Bridge {
     private static volatile String lastMode = "";
     private static volatile boolean lastOk = false;
     private static volatile long lastTs = 0;
+    /**
+     * 最近一次「下发值 / 回执内容」，只用于抑制重复日志。
+     *
+     * <p>「聆听」灯每 2 秒保活一次，同一个 loading 会连发几十次；每次都记 INFO 会把 logcat
+     * 刷满（docs/25 D8）。值没变就降到 Debug，功能不受影响。
+     */
+    private static volatile String sLastLightSent = "";
+    private static volatile String sLastResultMode = "";
+    private static volatile boolean sLastResultOk = false;
 
     private L1Bridge() {
     }
@@ -45,7 +54,14 @@ public final class L1Bridge {
             it.putExtra("cmd", BridgeProtocol.CMD_LIGHT);
             it.putExtra(BridgeProtocol.EXTRA_MODE, e.value());
             ctx.sendBroadcast(it);
-            Log.i(TAG, "灯环指令 -> L1: " + e.value());
+            // 同一个效果重复发（典型是 loading 保活）不刷 INFO，只在值变化时记
+            String v = e.value();
+            if (!v.equals(sLastLightSent)) {
+                Log.i(TAG, "灯环指令 -> L1: " + v);
+                sLastLightSent = v;
+            } else {
+                Log.d(TAG, "灯环指令 -> L1（重复）: " + v);
+            }
             return true;
         } catch (Throwable t) {
             Log.w(TAG, "灯环指令发送失败: " + t);
@@ -300,11 +316,43 @@ public final class L1Bridge {
         lastMode = mode == null ? "" : mode;
         lastOk = ok;
         lastTs = System.currentTimeMillis();
-        Log.i(TAG, "灯环回执: " + lastMode + " ok=" + ok);
+        // 与下发同理：loading 保活每 2 秒就有一个回执，同值不刷 INFO
+        if (!lastMode.equals(sLastResultMode) || ok != sLastResultOk) {
+            Log.i(TAG, "灯环回执: " + lastMode + " ok=" + ok);
+            sLastResultMode = lastMode;
+            sLastResultOk = ok;
+        } else {
+            Log.d(TAG, "灯环回执（重复）: " + lastMode + " ok=" + ok);
+        }
     }
 
-    /** 最近一次灯环状态的 JSON 片段。 */
-    public static String stateJson() {
-        return "{\"mode\":\"" + lastMode + "\",\"ok\":" + lastOk + ",\"ts\":" + lastTs + "}";
+    /**
+     * 最近回执是否成功且对应的就是这次下发的 mode。
+     *
+     * <p>回执是异步的：网页下发后立刻查可能拿到上一条指令的回执，所以必须校验 mode 一致，
+     * 否则会把「上次关灯成功」错当成「这次开灯成功」。
+     */
+    public static boolean receiptOkFor(String mode) {
+        return lastOk && lastMode.equals(mode == null ? "" : mode);
+    }
+
+    /**
+     * 最近一次回执对应的 mode；网页只在它与本次指令一致时才采信 receiptOk。
+     *
+     * <p>回执是异步的：刚发完指令时拿到的往往是上一条的结果，直接回 false 会把成功误报成失败。
+     */
+    public static String receiptMode() {
+        return lastMode;
+    }
+
+    /**
+     * 最近一次灯环状态的 JSON 片段（含设备当前常亮效果）。
+     *
+     * @param ambientValue 常亮效果的协议值，由调用方从 VoiceSession 取
+     */
+    public static String stateJson(String ambientValue) {
+        String a = ambientValue == null ? LightEffect.OFF.value() : ambientValue;
+        return "{\"mode\":\"" + lastMode + "\",\"ok\":" + lastOk + ",\"ts\":" + lastTs
+                + ",\"ambient\":\"" + a + "\"}";
     }
 }
