@@ -53,7 +53,7 @@
     document.documentElement.classList.toggle('dark', current !== CLEAR);
 
     // 版本号随发版更新：避免主题切换后浏览器拿旧缓存样式表
-    var href = '../assets/' + (current === CLEAR ? 'clear.css' : 'blackgold.css') + '?v=0.5.5';
+    var href = '../assets/' + (current === CLEAR ? 'clear.css' : 'blackgold.css') + '?v=0.6.0';
     var link = document.getElementById('r1ThemeCss');
     if (link && link.getAttribute('href') !== href) link.setAttribute('href', href);
 

@@ -27,6 +27,7 @@
 | POST | `/api/v1/music/play` | 取直链并播放（`source=netease\|qq\|songloft`） |
 | POST | `/api/v1/music/cookie` | 保存网易云 / QQ 音乐登录 Cookie |
 | POST | `/api/v1/music/songloft/test` | 测试本地曲库连通性（地址 + 令牌），返回 `{ok,total}` 或 `{ok:false,error}` |
+| GET | `/api/v1/music/songloft/list` | 自建曲库全量列表 `{ok,total,list}`；未配置时 `{ok:false,error,list:[]}`。服务端 10 分钟缓存，网页切到「自建曲库」即拉取，无需先输关键词 |
 | GET | `/api/v1/player` | 播放器状态 |
 | POST | `/api/v1/player/{play,toggle,pause,stop,next,prev,seek,mode,sleep}` | 播放控制 |
 | GET / POST | `/api/v1/volume` | 读取 / 设置主音量 |
@@ -37,7 +38,7 @@
 | POST | `/api/v1/tts/stop` | 停止播报 |
 | GET | `/api/v1/tts/status` | TTS 引擎状态 |
 | GET | `/api/v1/weather` | 城市天气（和风 → wttr 兜底） |
-| GET | `/api/v1/l1/light` | 灯环效果（`mode=off\|loading\|wakeup\|dormant\|net\|scan`，未知值 400）；设定值记为常亮效果，对话结束后回到它 |
+| GET | `/api/v1/l1/light` | 灯环效果（`mode=off\|loading\|wakeup\|dormant\|net\|scan`，未知值 400）；点选即生效并记为待机灯效，对话结束后回到它（旧客户端的 `preview=1` 也按正常设置处理） |
 | GET | `/api/v1/l1/light/state` | 最近一次灯环回执 |
 | GET | `/api/v1/logs` | 本应用 logcat |
 | GET | `/api/v1/apps` | 已安装应用与运行状态 |

@@ -907,9 +907,36 @@
       });
       const input = document.getElementById('cloudSearchInput') || document.getElementById('mCloudSearchInput');
       if (input) {
-        input.placeholder = src === 'songloft' ? '自建曲库 (Songloft)：歌名 / 歌手'
+        input.placeholder = src === 'songloft' ? '自建曲库：按歌名 / 歌手筛选'
           : (src === 'qq' ? 'QQ 音乐：歌名 / 歌手' : '网易云：歌名 / 歌手（可搜歌词）');
       }
+      // 自建曲库是用户自己的库：切过去直接铺全量列表，不用先想一个关键词。
+      if (src === 'songloft') R1.loadSongloftList();
+    },
+
+    /** 自建曲库全量列表：空搜索框时复用它做刷新。 */
+    loadSongloftList: function () {
+      const src = R1.cloudSource;
+      R1.cloudResults = [];
+      R1.renderCloudResults('正在加载自建曲库…');
+      api('GET', '/api/v1/music/songloft/list', null, 20000)
+        .then(function (r) {
+          // 切到别的音源后迟到的响应不许覆盖新列表。
+          if (R1.cloudSource !== src) return;
+          if (r && r.ok) {
+            R1.cloudResults = r.list || [];
+            R1.renderCloudResults();
+            if (!R1.cloudResults.length) toast('自建曲库为空，请先在曲库服务端导入歌曲');
+          } else {
+            R1.cloudResults = [];
+            R1.renderCloudResults('自建曲库未配置：点「配置曲库」填入服务地址与令牌');
+          }
+        })
+        .catch(function (e) {
+          if (R1.cloudSource !== src) return;
+          R1.cloudResults = [];
+          R1.renderCloudResults('曲库加载失败：' + e.message);
+        });
     },
 
     /** 同步音源选中态与登录徽标（桌面端走 r1-seg-btn/r1-badge，移动端保持原类）。 */
@@ -997,6 +1024,7 @@
             if (r && r.ok) toast('连接正常，曲库 ' + r.total + ' 首', 'ok');
             else toast('连接失败：' + ((r && r.error) || '未知原因'), 'err');
             R1.cloudStatus();
+            if (R1.cloudSource === 'songloft') R1.loadSongloftList();
           })
           .catch(function (e) { toast('保存失败：' + e.message, 'err'); });
       });
@@ -1005,6 +1033,7 @@
     cloudSearch: function () {
       const input = document.getElementById('cloudSearchInput') || document.getElementById('mCloudSearchInput');
       const kw = input ? input.value.trim() : '';
+      if (!kw && R1.cloudSource === 'songloft') { R1.loadSongloftList(); return; }
       if (!kw) { toast('请输入歌名或歌手'); return; }
       toast('搜索中…');
       api('GET', '/api/v1/music/search?source=' + R1.cloudSource + '&q=' + encodeURIComponent(kw), null, 20000)
@@ -1012,8 +1041,11 @@
         .catch(function (e) { toast('搜索失败：' + e.message, 'err'); });
     },
 
-    renderCloudResults: function () {
+    renderCloudResults: function (emptyText) {
       const list = R1.cloudResults || [];
+      const hint = emptyText || (R1.cloudSource === 'songloft'
+        ? '自建曲库为空：请在曲库服务端导入歌曲'
+        : '输入歌名或歌手后点击搜索');
       const isDesktopUi = document.body && document.body.classList.contains('r1-desktop-body');
       const desktopBody = list.length
         ? list.map(function (s, i) {
@@ -1025,7 +1057,7 @@
               + '<span class="r1-subtle r1-truncate" style="font-size:12px;max-width:40%;flex-shrink:0;">' + escapeHtml(s.artist || '') + '</span>'
               + '</button>';
           }).join('')
-        : '<div class="r1-empty"><span style="font-size:13px;">输入歌名或歌手后点击搜索</span></div>';
+        : '<div class="r1-empty"><span style="font-size:13px;">' + escapeHtml(hint) + '</span></div>';
 
       const mobileBody = list.length
         ? list.map(function (s, i) {
@@ -1034,7 +1066,7 @@
               + '<span class="font-label-xs text-label-xs text-secondary/70 font-mono truncate shrink-0 max-w-[45%]">' + escapeHtml(s.artist || '') + '</span>'
               + '</button>';
           }).join('')
-        : '<p class="font-body-sm text-body-sm text-secondary/70 py-2">没有结果</p>';
+        : '<p class="font-body-sm text-body-sm text-secondary/70 py-2">' + escapeHtml(hint) + '</p>';
 
       const deskEl = document.getElementById('cloudResults');
       if (deskEl) deskEl.innerHTML = isDesktopUi ? desktopBody : mobileBody;
@@ -1063,7 +1095,7 @@
         return;
       }
       if (!state.player.hasTrack && allTracks().length === 0) {
-        toast('曲库为空：请将音频放入音箱 /sdcard/Music 或添加音频流 URL');
+        toast('曲库为空：请添加网络音频流，或在「在线搜歌」里选歌播放');
         return;
       }
       if (!state.player.hasTrack) {
@@ -1313,15 +1345,11 @@
         R1.refreshCast();
       }).catch(function (e) { toast(e.message, 'err'); });
     },
-    /** 灯环：经 L1 的原厂 IPC 控制，只有预置效果。preview=true 只预览，不改常亮偏好。 */
-    lastLightPreviewMode: '',
+    /** 灯环：经 L1 的原厂 IPC 控制，只有预置效果。点选即生效并记为待机灯效。 */
+    lightNames: { off: '关灯', loading: '呼吸灯', wakeup: '唤醒色', dormant: '休眠微光', scan: '流光' },
     lightAmbientMode: '',
-    setLight: function (mode, preview) {
-      const names = { off: '关闭', loading: '呼吸灯', wakeup: '唤醒色', dormant: '休眠微光', scan: '流光' };
-      const isPreview = preview === true;
-      if (isPreview) R1.lastLightPreviewMode = mode;
-      const q = 'mode=' + encodeURIComponent(mode) + (isPreview ? '&preview=1' : '');
-      api('GET', '/api/v1/l1/light?' + q, null, 8000)
+    setLight: function (mode) {
+      api('GET', '/api/v1/l1/light?mode=' + encodeURIComponent(mode), null, 8000)
         .then(function (r) {
           // L1 有回执时以回执为准，旧固件只有 ok 字段时回落到 ok。
           const ok = (r && typeof r.receiptOk !== 'undefined') ? !!r.receiptOk : !!(r && r.ok);
@@ -1330,35 +1358,30 @@
             return;
           }
           if (r && r.ambient) R1.updateLightAmbient(r.ambient);
-          toast((isPreview ? '预览：' : '常亮：') + (names[mode] || mode), 'ok');
+          toast('灯环：' + (R1.lightNames[mode] || mode), 'ok');
         })
-        .catch(function (e) { toast((isPreview ? '预览失败：' : '灯环指令失败：') + e.message, 'err'); });
+        .catch(function (e) { toast('灯环指令失败：' + e.message, 'err'); });
     },
 
-    /** 把最近一次预览的效果提交为常亮：不带 preview 参数。 */
-    setLightAmbient: function () {
-      const mode = R1.lastLightPreviewMode;
-      if (!mode) { toast('请先预览一个灯环效果，再设为常亮', 'err'); return; }
-      R1.setLight(mode, false);
-    },
-
-    /** 页面打开时回显设备当前常亮效果（只读，不下发） */
+    /** 页面打开时回显设备当前待机灯效（只读，不下发） */
     refreshLightAmbient: function () {
       api('GET', '/api/v1/l1/light/state').then(function(s) {
         if (s && s.ambient) R1.updateLightAmbient(s.ambient);
       }).catch(function() {});
     },
 
-    /** 用灯环接口返回的 ambient 字段刷新页面上的常亮徽标。 */
+    /** 用灯环接口返回的 ambient 字段刷新徽标与选中项。 */
     updateLightAmbient: function (mode) {
-      const names = { off: '关闭', loading: '呼吸灯', wakeup: '唤醒色', dormant: '休眠微光', scan: '流光' };
       R1.lightAmbientMode = mode || '';
       const label = R1.lightAmbientMode
-        ? ('常亮：' + (names[R1.lightAmbientMode] || R1.lightAmbientMode))
-        : '常亮：--';
+        ? ('待机：' + (R1.lightNames[R1.lightAmbientMode] || R1.lightAmbientMode))
+        : '待机：--';
       ['lightAmbientBadge', 'mLightAmbientBadge'].forEach(function (id) {
         const el = document.getElementById(id);
         if (el) el.textContent = label;
+      });
+      document.querySelectorAll('[data-light-mode]').forEach(function (el) {
+        el.classList.toggle('is-active', el.getAttribute('data-light-mode') === R1.lightAmbientMode);
       });
     },
 

@@ -173,22 +173,21 @@ function getMobileHome() {
             <span class="material-symbols-outlined text-[14px] text-primary">&#xE88E;</span>
             <span class="font-label-xs text-label-xs text-on-surface">系统体检</span>
           </button>
-          <button onclick="R1.setLight('wakeup', true)" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-high/80 border border-primary/30 hover:border-primary/50 text-secondary hover:text-primary shrink-0 active:scale-95 transition-all shadow-[0_1px_3px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(253,211,133,0.15)]">
+          <button data-light-mode="wakeup" onclick="R1.setLight('wakeup')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-high/80 border border-primary/30 hover:border-primary/50 text-secondary hover:text-primary shrink-0 active:scale-95 transition-all shadow-[0_1px_3px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(253,211,133,0.15)]">
             <span class="material-symbols-outlined text-[14px] text-primary">&#xE0F0;</span>
             <span class="font-label-xs text-label-xs text-on-surface">开灯</span>
           </button>
-          <button onclick="R1.setLight('off', true)" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-high/80 border border-primary/30 hover:border-primary/50 text-secondary hover:text-primary shrink-0 active:scale-95 transition-all shadow-[0_1px_3px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(253,211,133,0.15)]">
+          <button data-light-mode="off" onclick="R1.setLight('off')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-high/80 border border-primary/30 hover:border-primary/50 text-secondary hover:text-primary shrink-0 active:scale-95 transition-all shadow-[0_1px_3px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(253,211,133,0.15)]">
             <span class="material-symbols-outlined text-[14px] text-primary">&#xE0F1;</span>
             <span class="font-label-xs text-label-xs text-on-surface">关灯</span>
           </button>
-          <button onclick="R1.setLight('scan', true)" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-high/80 border border-primary/30 hover:border-primary/50 text-secondary hover:text-primary shrink-0 active:scale-95 transition-all shadow-[0_1px_3px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(253,211,133,0.15)]">
+          <button data-light-mode="scan" onclick="R1.setLight('scan')" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-container-high/80 border border-primary/30 hover:border-primary/50 text-secondary hover:text-primary shrink-0 active:scale-95 transition-all shadow-[0_1px_3px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(253,211,133,0.15)]">
             <span class="material-symbols-outlined text-[14px] text-primary">&#xE3F0;</span>
             <span class="font-label-xs text-label-xs text-on-surface">流光</span>
           </button>
-          <button onclick="R1.setLightAmbient()" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-b from-surface-container-high to-surface-container border border-primary/45 text-primary font-label-xs text-label-xs font-mono shrink-0 active:scale-95 shadow-[0_1px_3px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(253,211,133,0.25)]">设为常亮</button>
         </div>
         <div class="flex items-center gap-2 flex-wrap px-1">
-          <span id="mLightAmbientBadge" class="px-2.5 py-1 rounded-full bg-surface-container-lowest border border-primary/30 text-primary font-label-xs text-label-xs font-mono">常亮：--</span>
+          <span id="mLightAmbientBadge" class="px-2.5 py-1 rounded-full bg-surface-container-lowest border border-primary/30 text-primary font-label-xs text-label-xs font-mono">待机：--</span>
           <button type="button" id="castDlnaBadge" onclick="R1.toggleCast('dlna')" class="px-2.5 py-1 rounded-full bg-surface-container-lowest border border-outline-variant/50 text-secondary font-label-xs text-label-xs font-mono">DLNA</button>
           <button type="button" id="castAirplayBadge" onclick="R1.toggleCast('airplay')" class="px-2.5 py-1 rounded-full bg-surface-container-lowest border border-outline-variant/50 text-secondary font-label-xs text-label-xs font-mono">AirPlay</button>
           <button type="button" id="btPairBtn" onclick="R1.pairBluetooth()" class="px-2.5 py-1 rounded-full bg-surface-container-lowest border border-outline-variant/50 text-secondary font-label-xs text-label-xs font-mono">蓝牙配对</button>

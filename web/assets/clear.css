@@ -376,6 +376,12 @@
 .text-amber-300 { color: #b7791f; }
 .hover\:border-error\/70:hover { border-color: rgba(192, 69, 58, 0.7); }
 .hover\:border-primary\/35:hover { border-color: rgba(47, 93, 124, 0.35); }
+/* 灯环当前待机效果：桌面/移动同一套选中态，颜色跟随主题 */
+[data-light-mode].is-active {
+  color: var(--r1-primary, #f5c872) !important;
+  background: var(--r1-primary-tonal, rgba(245, 200, 114, 0.13)) !important;
+  border-color: var(--r1-primary-border, rgba(245, 200, 114, 0.36)) !important;
+}
 .max-h-80 { max-height: 20rem; }
 .max-h-64 { max-height: 16rem; }
 .gap-5 { gap: 1.25rem; }

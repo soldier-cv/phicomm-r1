@@ -215,17 +215,17 @@ function getDesktopHome() {
 
               <div class="r1-col" style="gap:8px;padding-top:10px;border-top:1px solid var(--r1-border-subtle);">
                 <div class="r1-row-between">
-                  <span class="r1-subtle" style="font-size:12px;font-weight:600;">音箱灯环 · 点击预览</span>
-                  <span id="lightAmbientBadge" class="r1-badge">常亮：--</span>
+                  <span class="r1-subtle" style="font-size:12px;font-weight:600;">音箱灯环</span>
+                  <span id="lightAmbientBadge" class="r1-badge">待机：--</span>
                 </div>
                 <div class="r1-row-wrap">
-                  <button type="button" onclick="R1.setLight('wakeup', true)" class="r1-chip"><span class="material-symbols-outlined" aria-hidden="true">&#xE0F0;</span>唤醒色</button>
-                  <button type="button" onclick="R1.setLight('loading', true)" class="r1-chip">呼吸灯</button>
-                  <button type="button" onclick="R1.setLight('dormant', true)" class="r1-chip">休眠微光</button>
-                  <button type="button" onclick="R1.setLight('scan', true)" class="r1-chip"><span class="material-symbols-outlined" aria-hidden="true">&#xE3F0;</span>流光</button>
-                  <button type="button" onclick="R1.setLight('off', true)" class="r1-chip"><span class="material-symbols-outlined" aria-hidden="true">&#xE0F1;</span>关闭</button>
-                  <button type="button" onclick="R1.setLightAmbient()" class="r1-btn r1-btn-tonal r1-btn-sm">设为常亮</button>
+                  <button type="button" data-light-mode="wakeup" onclick="R1.setLight('wakeup')" class="r1-chip"><span class="material-symbols-outlined" aria-hidden="true">&#xE0F0;</span>唤醒色</button>
+                  <button type="button" data-light-mode="loading" onclick="R1.setLight('loading')" class="r1-chip">呼吸灯</button>
+                  <button type="button" data-light-mode="dormant" onclick="R1.setLight('dormant')" class="r1-chip">休眠微光</button>
+                  <button type="button" data-light-mode="scan" onclick="R1.setLight('scan')" class="r1-chip"><span class="material-symbols-outlined" aria-hidden="true">&#xE3F0;</span>流光</button>
+                  <button type="button" data-light-mode="off" onclick="R1.setLight('off')" class="r1-chip"><span class="material-symbols-outlined" aria-hidden="true">&#xE0F1;</span>关灯</button>
                 </div>
+                <span class="r1-subtle" style="font-size:11px;">点选即生效并记住为待机灯效；语音对话时会临时让位，结束后回到这里。</span>
               </div>
             </section>
           </div>
@@ -263,7 +263,7 @@ function getDesktopHome() {
   const script = `
   <script>
     (function() {
-      // 页面打开就回显设备当前的灯环常亮偏好，不等用户先点一次预览。
+      // 页面打开就回显设备当前的待机灯效，让选中项与徽标一致。
       // 不依赖 state.online：它在首屏还是 false，等同步完成后才变 true。
       R1.refreshLightAmbient();
       setTimeout(function() { R1.refreshLightAmbient(); }, 1500);
@@ -903,7 +903,7 @@ function getDesktopMusic() {
             + '<div class="r1-empty">'
             + '  <span class="material-symbols-outlined r1-primary-text" style="font-size:28px;" aria-hidden="true">&#xE019;</span>'
             + '  <span style="font-size:14px;font-weight:600;color:var(--r1-fg);">当前曲库为空</span>'
-            + '  <span class="r1-subtle" style="font-size:12px;">可将音频放入音箱 /sdcard/Music 或点击右上角添加网络音频流</span>'
+            + '  <span class="r1-subtle" style="font-size:12px;">点击「添加音频流」加入网络电台，或在「在线搜歌」里选歌播放</span>'
             + '</div>';
           return;
         }

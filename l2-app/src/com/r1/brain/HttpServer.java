@@ -88,8 +88,9 @@ import java.util.regex.Pattern;
  *   POST /api/v1/system/clean    → 清理临时安装包与音频缓存
  *   GET  /api/v1/weather         → 查询城市天气（免 Key 开放源 + 和风天气双通道）
  *   POST /api/v1/music/cookie          → 保存网易云 / QQ 音乐的登录 Cookie
- *   GET  /api/v1/music/search          → 云音乐搜索（source=netease|qq）
- *   POST /api/v1/music/play            → 取播放地址并播放（source=netease|qq）
+ *   GET  /api/v1/music/search          → 云音乐搜索（source=netease|qq|songloft）
+ *   GET  /api/v1/music/songloft/list   → 自建曲库全量列表（网页「自建曲库」页直接浏览）
+ *   POST /api/v1/music/play            → 取播放地址并播放（source=netease|qq|songloft）
  *   GET  /api/v1/l1/light              → 经 L1 控制灯环效果（mode=off|loading|wakeup|dormant|net）
  *   GET  /api/v1/l1/light/state        → 最近一次灯环指令与回执
  *   GET  /api/v1/cast/status           → DLNA / AirPlay 端口是否在听
@@ -786,15 +787,9 @@ public class HttpServer {
                 return;
             }
             MainService svc = MainService.get();
-            boolean preview = "1".equals(q(query, "preview"));
-            boolean ok;
-            if (preview) {
-                // 预览：只让 L1 亮一下，不改 ambient（docs/25 D5）。
-                // 不能走 setAmbient——那是「设为常亮」，会被语音轮结束时的恢复逻辑覆盖回旧值。
-                ok = L1Bridge.sendLight(ctx, effect);
-            } else {
-                ok = svc != null ? svc.session().setAmbient(effect) : L1Bridge.sendLight(ctx, effect);
-            }
+            // 点选即生效并记为待机灯效（docs/25 D9）：不再有「预览 → 设为常亮」两步。
+            // 旧客户端带的 preview=1 也按一次正常设置处理，避免它点了灯却永远不生效。
+            boolean ok = svc != null ? svc.session().setAmbient(effect) : L1Bridge.sendLight(ctx, effect);
             r.put("ok", ok);
             r.put("mode", effect.value());
             r.put("l1", svc != null && svc.l1Alive());
@@ -846,6 +841,25 @@ public class HttpServer {
         // 一律返回 200，让前端能拿到 error 原文；ok=false 由调用方判断。
         if (path.equals("/api/v1/music/songloft/test") && method.equals("POST")) {
             JSONObject r = SongloftProvider.test(Config.load(ctx));
+            send(out, 200, "application/json; charset=utf-8", r.toString().getBytes("UTF-8"));
+            return;
+        }
+        // 自建曲库全量列表：网页切到「自建曲库」时直接铺出来，不必先输关键词。
+        // 全量拉取在 SongloftProvider.all() 里有 10 分钟缓存，不会被反复点页打爆自建服务。
+        if (path.equals("/api/v1/music/songloft/list")) {
+            Config cfg = Config.load(ctx);
+            JSONObject r = new JSONObject();
+            if (!SongloftProvider.isReady(cfg)) {
+                r.put("ok", false);
+                r.put("error", "自建曲库未配置：请在设置页填写服务地址与个人访问令牌");
+                r.put("list", new JSONArray());
+                send(out, 200, "application/json; charset=utf-8", r.toString().getBytes("UTF-8"));
+                return;
+            }
+            JSONArray list = SongloftProvider.all(cfg);
+            r.put("ok", true);
+            r.put("total", list.length());
+            r.put("list", list);
             send(out, 200, "application/json; charset=utf-8", r.toString().getBytes("UTF-8"));
             return;
         }
@@ -1589,6 +1603,7 @@ public class HttpServer {
                 || path.equals("/api/v1/music/list")
                 || path.equals("/api/v1/music/lyrics")
                 || path.equals("/api/v1/music/search")
+                || path.equals("/api/v1/music/songloft/list")
                 || path.equals("/api/v1/l1/light")
                 || path.equals("/api/v1/l1/light/state")
                 || path.equals("/api/v1/logs")

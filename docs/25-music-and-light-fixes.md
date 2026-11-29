@@ -30,13 +30,17 @@
 | D6 | L1 加唤醒轮看门狗（5s 无开麦则 cancel），L2 加唤醒后无录音兜底（约 9s） | 只靠 90s 兜底 | 90s 空亮灯明显异常，且误唤醒会反复发生 |
 | D7 | 流光退出时无条件清 24 段灯 | 依赖 `sLastLight` 比较 | scan 分支未记录 lastLight，比较法会漏清导致白光残留 |
 | D8 | 重复 loading 降日志级别、同效果不再反复关开 | 保持现状 | 减少 IPC 抖动与日志刷屏，不改变保活功能 |
+| D9 | 灯环合并为一步：点选即生效并记为待机灯效，删掉「预览 → 设为常亮」与「常亮」字样 | 保留 D5 两步模型只改文案 | 两步不符合灯控习惯：预览没有终点、按钮不显示将提交什么、徽标与按钮状态对不上；「常亮」字面与「关闭」自相矛盾。界面改称「待机」，内部 `ambient` 不变 |
+| D10 | 自建曲库在「在线搜歌」里选中即拉全量列表；去掉 `/sdcard/Music` 引导 | 只修提示文案 / 保留本机文件入口 | 设备存储极小，用户不会往音箱塞音频；曲库是服务端资产，应当可直接浏览，而不是必须先想一个关键词 |
 
 ## 最终设计（要点）
 
 1. **前端**：`cloudFlags` 由单一函数从 `/api/v1/config` 计算，所有写入点复用；切源清空搜索词；按钮文案随源变化并对空输入校验；移动端补齐 Enter 搜索与统一弹窗；来源名称去重歧义。
-2. **L2**：`Config` 增 `lightEffect`（原子读改写）；`VoiceSession` 从配置初始化 ambient，开机同步灯；`GET /api/v1/l1/light?mode=x&preview=1` 只发灯不改偏好；网页提示以 `LIGHT_RESULT` 为准；`onWake()` 增「无录音」短兜底；重复灯指令降日志级别。
+2. **L2**：`Config` 增 `lightEffect`（原子读改写）；`VoiceSession` 从配置初始化 ambient，开机同步灯；`GET /api/v1/l1/light?mode=x` 点选即 `setAmbient` 并落盘（D9 后不再有 `preview` 语义，旧参数按正常设置处理）；网页提示以 `LIGHT_RESULT` 为准；`onWake()` 增「无录音」短兜底；重复灯指令降日志级别。
 3. **L1**：`sendWake()` 后 5 秒无开麦/音频则 `sendAsrCancel("wake-no-audio")`；短时间内重复 WAKE 去抖；scan 记录实际效果并在退出时无条件清 24 段；同效果 loading 不重复关开。
 4. **验证**：`node web/verify-pages.js`、`verify-css.js`；L2 `build.ps1`；L1 `build.ps1` 自检；真机部署后核对版本、`hasAsrToken`、`/api/v1/l1/light/state`、日志中不再出现 90 秒强制结束。
+5. **灯环界面（D9）**：徽标「待机：X」+ 当前效果选中态；点 chip 即生效，删除「设为常亮」；加一行「对话时临时让位、结束后回到待机」说明。桌面与移动同步。
+6. **自建曲库（D10）**：新增 `GET /api/v1/music/songloft/list`（复用 `SongloftProvider.all()` 的 10 分钟缓存）；选中「自建曲库」音源即铺全量列表，空搜索框点搜索即刷新；去掉 `/sdcard/Music` 引导文案，保留本机文件扫描能力但不作为用户引导。
 
 ## 已知限制（风险）
 
