@@ -166,4 +166,11 @@ logcat "FATAL EXCEPTION"  → 0
 - 「现在几点了」其实**没有**走大模型（costMs=1~6ms），但 `/api/v1/chat` 和历史无条件写配置里的模型名，看起来像调了 LLM。`Brain.request` 改为返回 `Result{text,engine}`，engine 区分 local/echo/llm；HTTP 与语音两条链路共用，历史和响应都标成「本地意图」。实测：报时 engine=local/model=本地意图/6ms，讲笑话 engine=llm/model=plan/deepseek-flash/2076ms。
 - 验证：页面构建与 CSS/路由校验全绿；APK 编译并部署真机；浏览器在黑金/清透 × 360/375/412px 六组组合下复测布局与底栏。
 
+## 2026-11-29 文本域白色拖拽角（浏览器默认控件走查）
+
+- 现象：移动端「人设」文本域右下角有白色小方块，是原生 textarea 的 resize 手柄；Playwright 里只是细斜线，Quark 内核渲染成白块，属于浏览器差异。
+- 处理：`design-system.css` 里 `textarea` 与 `.r1-textarea` 统一 `resize:none`，长文本靠内部滚动，不依赖各内核对手柄的着色。桌面端配置文件编辑器同样去掉（原来是 `vertical`），两边观感一致。
+- 同类默认控件一并收口：`input[type=number]` 的上下箭头改 `appearance:textfield` 并隐藏 WebKit spin button（桌面本来就是滑块，仅移动端受影响）；`-webkit-autofill` 用主题内阴影盖回底色，避免密码/网址框被刷成浅黄白；`::selection` 跟随主题主色。
+- 验证：构建/校验全绿，部署后浏览器实测两主题 `resize=none`、`appearance=textfield`，无溢出元素、底栏 4 格齐全。
+
 

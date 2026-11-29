@@ -905,8 +905,37 @@ html[data-theme="clear"] .r1-seg-btn.is-active {
   font-family: var(--r1-font-mono);
   font-size: 13px;
 }
+/* 原生 textarea 拖拽角在 Quark 等内核里是白块，和黑金/清透都不搭；
+   统一不要用浏览器手柄，靠内部滚动查看长文本。 */
+textarea,
 .r1-textarea {
-  resize: vertical;
+  resize: none;
+}
+
+/* 移动端数字框的原生上下箭头同样是浏览器默认样式，隐藏后仍可正常输入小数 */
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Chromium 自动填充会给输入框刷成浅黄/白色，和两套主题都冲突；用内阴影盖回底色 */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-text-fill-color: var(--r1-fg);
+  -webkit-box-shadow: 0 0 0 1000px var(--r1-surface-inset) inset;
+  transition: background-color 5000s ease-in-out 0s;
+}
+::selection {
+  background: var(--r1-primary-tonal);
+  color: var(--r1-fg);
 }
 
 /* 下拉框统一：去掉各浏览器原生箭头与亮色弹出层，全部走主题箭头 + 深色选项面板 */
