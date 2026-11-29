@@ -59,6 +59,7 @@
           <button data-src="all" onclick="R1.setMusicSource('all')" class="m-src px-3 py-1.5 rounded-full bg-primary/20 border border-primary/50 text-primary font-label-xs text-label-xs font-mono shrink-0">全部音源</button>
           <button data-src="local" onclick="R1.setMusicSource('local')" class="m-src px-3 py-1.5 rounded-full bg-surface-container-high border border-white/10 text-secondary font-label-xs text-label-xs font-mono shrink-0">本机文件</button>
           <button data-src="stream" onclick="R1.setMusicSource('stream')" class="m-src px-3 py-1.5 rounded-full bg-surface-container-high border border-white/10 text-secondary font-label-xs text-label-xs font-mono shrink-0">网络</button>
+          <button data-src="songloft" onclick="R1.setMusicSource('songloft')" class="m-src px-3 py-1.5 rounded-full bg-surface-container-high border border-white/10 text-secondary font-label-xs text-label-xs font-mono shrink-0">自建曲库</button>
         </div>
         <button id="mBtnAddStream" class="px-3 py-1.5 rounded-full bg-gradient-to-b from-surface-container-high to-surface-container border border-primary/45 text-primary font-label-xs text-label-xs font-mono shrink-0">添加链接</button>
       </div>
@@ -148,9 +149,9 @@
         </div>
         <div class="flex items-center gap-3 flex-wrap">
           <span class="font-label-xs text-label-xs text-secondary/70 font-mono">点歌音源</span>
-          <label class="flex items-center gap-1.5 cursor-pointer font-label-xs text-label-xs text-secondary"><input id="mMpSongloft" type="checkbox" class="w-4 h-4" onchange="R1.toggleMusicProvider('songloft')">自建曲库 (Songloft)</label>
-          <label class="flex items-center gap-1.5 cursor-pointer font-label-xs text-label-xs text-secondary"><input id="mMpNetease" type="checkbox" class="w-4 h-4" onchange="R1.toggleMusicProvider('netease')">网易云</label>
-          <label class="flex items-center gap-1.5 cursor-pointer font-label-xs text-label-xs text-secondary"><input id="mMpQq" type="checkbox" class="w-4 h-4" onchange="R1.toggleMusicProvider('qq')">QQ</label>
+          <label class="flex items-center gap-1.5 cursor-pointer font-label-xs text-label-xs text-secondary"><input id="mMpSongloft" type="checkbox" class="r1-checkbox" onchange="R1.toggleMusicProvider('songloft')">自建曲库 (Songloft)</label>
+          <label class="flex items-center gap-1.5 cursor-pointer font-label-xs text-label-xs text-secondary"><input id="mMpNetease" type="checkbox" class="r1-checkbox" onchange="R1.toggleMusicProvider('netease')">网易云</label>
+          <label class="flex items-center gap-1.5 cursor-pointer font-label-xs text-label-xs text-secondary"><input id="mMpQq" type="checkbox" class="r1-checkbox" onchange="R1.toggleMusicProvider('qq')">QQ</label>
         </div>
         <div id="mMusicList" class="flex flex-col gap-2"></div>
       </section>
@@ -286,6 +287,15 @@
             const el = document.getElementById('mLyr-' + i);
             if (el) el.classList.toggle('active', i === act);
           });
+          // 歌词微窗只有四行高，当前行滚出视野就把它带回中间；视野内不强行复位，避免每Tick跳动。
+          const cur = document.getElementById('mLyr-' + act);
+          if (cur) {
+            const boxRect = lBox.getBoundingClientRect();
+            const curRect = cur.getBoundingClientRect();
+            if (curRect.top < boxRect.top || curRect.bottom > boxRect.bottom) {
+              lBox.scrollTop += (curRect.top + curRect.height / 2) - (boxRect.top + boxRect.height / 2);
+            }
+          }
         }
 
         // 曲目列表：只在列表/选中项/音源变化时重建，避免每秒刷新把滚动位置打回顶部

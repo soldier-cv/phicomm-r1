@@ -22,7 +22,7 @@
 | GET | `/api/v1/config/export` | 导出完整配置（含密钥、Cookie、ASR、Songloft、JWT，用于换机） |
 | POST | `/api/v1/config/import` | 合并导入配置（令牌不导入；字段与 export 对称） |
 | GET | `/api/v1/music/list` | 扫描本机 `/sdcard/Music` 曲库 |
-| GET | `/api/v1/music/lyrics` | 读取同名 `.lrc` 歌词 |
+| GET | `/api/v1/music/lyrics` | `?path=` 读同名 `.lrc`；`?source=songloft&id=<曲库id>` 读自建曲库 LRC（播放器拿到的是 HTTP 直链，无本地 .lrc） |
 | GET | `/api/v1/music/search` | 云音乐搜索（`source=netease\|qq\|songloft`） |
 | POST | `/api/v1/music/play` | 取直链并播放（`source=netease\|qq\|songloft`） |
 | POST | `/api/v1/music/cookie` | 保存网易云 / QQ 音乐登录 Cookie |
@@ -222,7 +222,7 @@ L2 @ <音箱IP>:8686
 | GET | `/config` | — | `{baseUrl,model,hasKey,echoMode,ttsUrl,ttsModel,ttsVoice,ttsSpeed,hasTtsKey,autoSpeak,haUrl,hasHaToken,hasWeatherKey,weatherCity,alarms}` |
 | POST | `/config` | `{llmBaseUrl?,llmModel?,llmApiKey?,llmSystemPrompt?,ttsUrl?,ttsKey?,ttsModel?,ttsVoice?,ttsSpeed?,autoSpeak?,haUrl?,haToken?,weatherCity?,weatherKey?,alarms?}` | 同上（Key 只回 `hasKey`/`hasTtsKey`） |
 | GET | `/music/list` | — | `{ok,tracks:[{id,title,subTitle,artist,album,format,spec,source,path,hasLrc}]}`（5 秒缓存） |
-| GET | `/music/lyrics?path=` | — | `{ok,lrc}` |
+| GET | `/music/lyrics?path=` | — | `{ok,lrc}`；另支持 `?source=songloft&id=` 走自建曲库 `/songs/{id}/lyric` |
 | GET | `/player` | — | `{ok,hasTrack,source,title,playing,prepared,positionMs,durationMs,loop,sleepRemainSec,error}` |
 | POST | `/player/play` | `{source,title?}` | 播放器状态 |
 | POST | `/player/{toggle,pause,stop,next,prev}` | — | 播放器状态 |

@@ -322,6 +322,31 @@ public final class SongloftProvider {
     }
 
     /**
+     * 读取本地曲库的 LRC 歌词。
+     *
+     * <p>为什么单独加：播放器拿到的是 Songloft 的 HTTP 直链（/api/v1/songs/{id}/play），
+     * 没有对应的本地 .lrc，网页歌词窗会一直停在「暂无歌词」。歌曲详情里带
+     * {@code lyric_url}，这里按 id 取回原文交给页面解析；取不到就返回空串，
+     * 页面保持原空态即可，不影响播放。
+     *
+     * @param cfg    配置（取地址与令牌）
+     * @param songId Songloft 数字主键
+     * @return LRC 文本；未配置、id 非法或读取失败时返回空串
+     */
+    public static String lyric(Config cfg, String songId) {
+        String base = normalizeBase(cfg == null ? "" : cfg.songloftUrl);
+        if (base.isEmpty() || !isReady(cfg) || songId == null || !songId.matches("[0-9]+")) return "";
+        try {
+            String body = Http.getText(base + "/api/v1/songs/" + songId + "/lyric",
+                    Http.headers("Authorization", auth(cfg)));
+            return new JSONObject(body).optString("lyric", "");
+        } catch (Throwable t) {
+            Log.w(TAG, "本地曲库歌词读取失败: " + t);
+            return "";
+        }
+    }
+
+    /**
      * 连通性测试：拿一条歌曲列表，验证地址可达、令牌有效。
      *
      * <p>设置页点「测试」时调用。返回体形如 {@code {"ok":true,"total":322}}，

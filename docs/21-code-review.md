@@ -148,4 +148,12 @@ logcat "FATAL EXCEPTION"  → 0
 - TTS：坏响应不再按句子 MD5 缓存成 mp3；重复句子的并发临时文件冲突已修；`split` 的逗号切分真正生效。
 - 自检：新增 `tools/HttpProbe.java`（纯函数 20 项）；依赖 `org.json` 的行为改在设备上用 `curl -i` 验证。
 
+## 2026-11-29 音乐页三处反馈（歌词 / 曲库数量 / 勾选框样式）
+
+- 歌词「暂无歌词」：证据是 `/api/v1/player` 的 source 为自建曲库的 HTTP 直链，而原逻辑只对 `/` 开头的本地路径读同名 `.lrc`。曲库服务端歌曲详情带 `lyric_url`，故在 `SongloftProvider.lyric()` 取回 LRC，`/api/v1/music/lyrics` 增 `source=songloft&id=` 分支；网页从直链里正则出 id 后按新参数请求。桌面/移动歌词窗同时补了「当前行滚出视野才回中」的自动滚动，避免整首歌唱完都停在前四行。
+- 曲库「0 首」：证据是 `/api/v1/music/list` 返回 `tracks:[]`（设备确实没有本地音频），但同一时刻 `/api/v1/music/songloft/list` 有 322 首且配置里 `musicProviders=songloft`。原「曲库」面板只拼 `streams + speakerTracks`，从未读自建曲库。新增 `state.songloftTracks` 铺入面板并加「自建曲库」筛选页签；点歌走 `/music/play` 取带令牌直链（`selectTrack` 按 `source` 分流），`findTrackIdx` 按 `/songs/{id}/play` 认曲，否则播放后歌名会退回「HTTP 音频流」。
+- 勾选框：移动端是原生 `<input class="w-4 h-4">`（浏览器蓝色），桌面端却写了 `accent-color:var(--r1-primary)`（金色）。抽成 `.r1-checkbox` 放进 `design-system.css`（两套主题 Token 共用），移动端「点歌音源」与设置页三个开关一并替换；`verify-css.js` 要求新类同时存在于两份 CSS，构建期生成故只改源即可。
+- 验证：`build-pages.js` / `verify-pages.js` / `verify-css.js` 全绿；`build.ps1` 通过并部署真机；设备端新歌词接口返回 1796 字符 LRC；浏览器实测曲库 322 首、勾选框 `rgb(245,200,114)`、播放后歌词 53 行且高亮跟随。
+- 取舍：未把自建曲库列表和「在线搜歌」的云源列表合并——前者是「我的曲库」，后者是「去找歌」，两个入口语义不同，合并会让「自建曲库」按钮出现两处反而更乱。
+
 

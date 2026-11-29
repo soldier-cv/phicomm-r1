@@ -1945,20 +1945,34 @@ public class HttpServer {
         return fresh;
     }
 
-    /** 读取与音频同名的 .lrc 歌词文件，没有则返回空字符串。 */
+    /**
+     * 歌词读取：本地文件走同名 .lrc，自建曲库按 id 走 Songloft 的 lyric 接口。
+     *
+     * <p>两种来源共用一个端点是让网页只认一个 URL：播放器 source 是 http 直链时
+     * 没法读本地 .lrc，网页改传 source=songloft&id=215，这里再回头问曲库服务。
+     */
     private String lyricsJson(String query) throws Exception {
         JSONObject r = new JSONObject();
         r.put("ok", true);
         r.put("lrc", "");
         String path = null;
+        String source = null;
+        String songId = null;
         if (query != null) {
             for (String kv : query.split("&")) {
                 int i = kv.indexOf('=');
-                if (i > 0 && kv.substring(0, i).equals("path")) {
-                    path = URLDecoder.decode(kv.substring(i + 1), "UTF-8");
-                    break;
-                }
+                if (i <= 0) continue;
+                String key = kv.substring(0, i);
+                String val = URLDecoder.decode(kv.substring(i + 1), "UTF-8");
+                if ("path".equals(key)) path = val;
+                else if ("source".equals(key)) source = val;
+                else if ("id".equals(key)) songId = val;
             }
+        }
+        if ("songloft".equals(source) && songId != null) {
+            String lrc = SongloftProvider.lyric(Config.load(ctx), songId);
+            r.put("lrc", lrc == null ? "" : lrc);
+            return r.toString();
         }
         if (path != null && MusicPlayer.isAllowedSource(path) && path.startsWith("/")) {
             int dot = path.lastIndexOf('.');

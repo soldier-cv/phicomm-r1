@@ -745,6 +745,7 @@ function getDesktopMusic() {
                   <button type="button" data-src="all" onclick="R1.setMusicSource('all')" class="src-tab r1-seg-btn is-active">全部</button>
                   <button type="button" data-src="local" onclick="R1.setMusicSource('local')" class="src-tab r1-seg-btn">本机文件</button>
                   <button type="button" data-src="stream" onclick="R1.setMusicSource('stream')" class="src-tab r1-seg-btn">网络音频流</button>
+                  <button type="button" data-src="songloft" onclick="R1.setMusicSource('songloft')" class="src-tab r1-seg-btn">自建曲库</button>
                 </div>
                 <button type="button" id="btnAddStreamUrl" class="r1-btn r1-btn-tonal r1-btn-sm">添加音频流</button>
               </div>
@@ -762,15 +763,15 @@ function getDesktopMusic() {
               <span class="r1-subtle" style="font-size:12px;font-weight:600;">语音点歌参与音源</span>
               <div class="r1-row-wrap" style="gap:14px;">
                 <label class="r1-row" style="gap:6px;cursor:pointer;font-size:13px;" for="mpSongloft">
-                  <input id="mpSongloft" type="checkbox" onchange="R1.toggleMusicProvider('songloft')" style="accent-color:var(--r1-primary);width:15px;height:15px;">
+                  <input id="mpSongloft" type="checkbox" onchange="R1.toggleMusicProvider('songloft')" class="r1-checkbox">
                   <span>自建曲库 (Songloft)</span>
                 </label>
                 <label class="r1-row" style="gap:6px;cursor:pointer;font-size:13px;" for="mpNetease">
-                  <input id="mpNetease" type="checkbox" onchange="R1.toggleMusicProvider('netease')" style="accent-color:var(--r1-primary);width:15px;height:15px;">
+                  <input id="mpNetease" type="checkbox" onchange="R1.toggleMusicProvider('netease')" class="r1-checkbox">
                   <span>网易云</span>
                 </label>
                 <label class="r1-row" style="gap:6px;cursor:pointer;font-size:13px;" for="mpQq">
-                  <input id="mpQq" type="checkbox" onchange="R1.toggleMusicProvider('qq')" style="accent-color:var(--r1-primary);width:15px;height:15px;">
+                  <input id="mpQq" type="checkbox" onchange="R1.toggleMusicProvider('qq')" class="r1-checkbox">
                   <span>QQ 音乐</span>
                 </label>
               </div>
@@ -954,6 +955,15 @@ function getDesktopMusic() {
             var el = document.getElementById('mLyric-' + i);
             if (el) el.classList.toggle('active', i === activeIdx);
           });
+          // 当前行滚出可视区才带回中间，视野内不动，避免每秒强制复位。
+          var cur = document.getElementById('mLyric-' + activeIdx);
+          if (cur) {
+            var boxRect = box.getBoundingClientRect();
+            var curRect = cur.getBoundingClientRect();
+            if (curRect.top < boxRect.top || curRect.bottom > boxRect.bottom) {
+              box.scrollTop += (curRect.top + curRect.height / 2) - (boxRect.top + boxRect.height / 2);
+            }
+          }
         }
       }
 

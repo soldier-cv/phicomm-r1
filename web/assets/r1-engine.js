@@ -111,9 +111,10 @@
     sleepRemainSec: 0,
     trackIdx: -1,
 
-    // 曲库：音箱本地存储扫描结果 + 用户自定义 HTTP 音频流
+    // 曲库：音箱本地存储扫描结果 + 用户自定义 HTTP 音频流 + 自建曲库(Songloft)
     speakerTracks: [],
     streams: [],
+    songloftTracks: [],
     musicSource: 'all',
     lyricsKey: '',
     lyrics: [],
@@ -513,10 +514,15 @@
     } else if (!p.error) {
       lastErr = '';
     }
-    if (p.hasTrack && p.source.charAt(0) === '/' && state.lyricsKey !== p.source) {
-      loadLyrics(p.source);
-    }
-    if (!p.hasTrack) {
+    if (p.hasTrack) {
+      const slId = songloftTrackId(p.source);
+      if (slId) {
+        // 自建曲库播的是 HTTP 直链，没有本地 .lrc，改问曲库服务的 lyric 接口。
+        if (state.lyricsKey !== 'sl:' + slId) loadSongloftLyrics(slId);
+      } else if (p.source.charAt(0) === '/' && state.lyricsKey !== p.source) {
+        loadLyrics(p.source);
+      }
+    } else {
       state.lyricsKey = '';
       state.lyrics = [];
     }
@@ -541,6 +547,26 @@
     api('GET', '/api/v1/music/lyrics?path=' + encodeURIComponent(path))
       .then(function (r) {
         if (state.lyricsKey === path) {
+          state.lyrics = parseLrc(r.lrc);
+          notify();
+        }
+      })
+      .catch(function () {});
+  }
+
+  /** 从播放器 source 认出自建曲库歌曲 id：/api/v1/songs/215/play?access_token=... */
+  function songloftTrackId(src) {
+    const m = String(src || '').match(/\/api\/v1\/songs\/(\d+)\/play/);
+    return m ? m[1] : '';
+  }
+
+  function loadSongloftLyrics(id) {
+    const key = 'sl:' + id;
+    state.lyricsKey = key;
+    state.lyrics = [];
+    api('GET', '/api/v1/music/lyrics?source=songloft&id=' + encodeURIComponent(id))
+      .then(function (r) {
+        if (state.lyricsKey === key) {
           state.lyrics = parseLrc(r.lrc);
           notify();
         }
@@ -612,6 +638,8 @@
           try {
             R1.cloudFlags = R1.computeCloudFlags(cfg);
             R1.applyCloudSourceUi();
+            // 配了自建曲库就把它铺进「曲库」面板，否则本机没歌时那里永远是 0 首。
+            if (R1.cloudFlags.songloft) R1.loadSongloftLibrary();
           } catch (e) { }
           if (Array.isArray(cfg.alarms)) state.alarms = cfg.alarms;
           persist();
@@ -697,12 +725,20 @@
   }
 
   function allTracks() {
-    return state.streams.concat(state.speakerTracks);
+    return state.streams.concat(state.speakerTracks, state.songloftTracks);
   }
 
   function findTrackIdx(key) {
     if (!key) return -1;
-    return allTracks().findIndex(function (t) { return trackKey(t) === key; });
+    const all = allTracks();
+    const direct = all.findIndex(function (t) { return trackKey(t) === key; });
+    if (direct >= 0) return direct;
+    // 自建曲库播的是带令牌的直链，URL 每次可能不同，按 /songs/{id}/play 里的 id 认曲子。
+    const slId = songloftTrackId(key);
+    if (slId) return all.findIndex(function (t) {
+      return t.source === 'songloft' && String(t.songId) === slId;
+    });
+    return -1;
   }
 
   // ==========================================
@@ -914,6 +950,34 @@
       if (src === 'songloft') R1.loadSongloftList();
     },
 
+    /**
+     * 把自建曲库铺进「曲库」面板：音箱本地没有音频文件时，曲库不该显示 0 首，
+     * 用户配了 Songloft 就该看到那 300 多首真正能点的歌，并且点一下就能播。
+     */
+    loadSongloftLibrary: function () {
+      api('GET', '/api/v1/music/songloft/list', null, 20000)
+        .then(function (r) {
+          if (!r || !r.ok) { state.songloftTracks = []; notify(); return; }
+          state.songloftTracks = (r.list || []).map(function (s) {
+            return {
+              id: 'songloft_' + s.id,
+              title: s.name || '',
+              subTitle: (s.name || '') + (s.artist ? (' - ' + s.artist) : ''),
+              artist: s.artist || '自建曲库',
+              album: s.album || '',
+              format: '曲库',
+              spec: Math.round((s.durationMs || 0) / 1000) + ' 秒',
+              source: 'songloft',
+              songId: String(s.id),
+              duration: Math.floor((s.durationMs || 0) / 1000),
+              lyrics: []
+            };
+          });
+          notify();
+        })
+        .catch(function () { state.songloftTracks = []; notify(); });
+    },
+
     /** 自建曲库全量列表：空搜索框时复用它做刷新。 */
     loadSongloftList: function () {
       const src = R1.cloudSource;
@@ -1116,6 +1180,18 @@
       const t = all[(idx + all.length) % all.length];
       if (!state.online) {
         toast('未连接音箱，无法在音箱端播放《' + t.title + '》', 'err');
+        return;
+      }
+      if (t.source === 'songloft' && t.songId) {
+        // 自建曲库要经 /music/play 取带令牌的直链，不能把曲目当本地路径发给播放器。
+        api('POST', '/api/v1/music/play',
+          { source: 'songloft', id: t.songId, title: t.title }, 20000)
+          .then(function () {
+            addLog('INFO', '开始播放《' + t.title + '》', 'MediaPlayer');
+            toast('开始播放：' + t.title, 'ok');
+            syncFromSpeaker(false);
+          })
+          .catch(function (e) { toast('播放失败：' + e.message, 'err'); });
         return;
       }
       api('POST', '/api/v1/player/play', { source: trackKey(t), title: t.title })
