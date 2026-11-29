@@ -1057,10 +1057,13 @@ function getDesktopSettings() {
                 <div class="r1-field">
                   <label class="r1-label" for="cfgLlmModel">模型名称</label>
                   <div class="r1-row" style="gap:8px;">
-                    <input id="cfgLlmModel" type="text" list="llmModelList" placeholder="例如 GLM-4.5-Flash" class="r1-input r1-mono r1-flex-1">
+                    <div class="r1-combo" id="llmModelCombo" style="flex:1;">
+                      <input id="cfgLlmModel" type="text" placeholder="输入或点击选择模型" class="r1-input r1-mono" style="padding-right:34px;" autocomplete="off" role="combobox" aria-expanded="false" aria-label="模型名称">
+                      <span class="r1-combo-chevron" aria-hidden="true"></span>
+                      <div id="llmModelMenu" class="r1-combo-menu r1-hidden" role="listbox"></div>
+                    </div>
                     <button type="button" id="btnFetchModels" class="r1-btn r1-btn-tonal">获取</button>
                   </div>
-                  <datalist id="llmModelList"></datalist>
                   <span id="llmModelHint" class="r1-hint"></span>
                 </div>
 
@@ -1888,6 +1891,58 @@ function getDesktopSettings() {
         box.textContent = text;
       }
 
+      // 模型列表：原生 datalist 在部分浏览器点输入框不弹列表，这里改成可点击展开的主题下拉。
+      var llmModels = [];
+      var modelInput = document.getElementById('cfgLlmModel');
+      var modelMenu = document.getElementById('llmModelMenu');
+      var modelCombo = document.getElementById('llmModelCombo');
+
+      function renderModelMenu(filter) {
+        var kw = (filter || '').trim().toLowerCase();
+        var list = llmModels.filter(function(m) { return !kw || m.toLowerCase().indexOf(kw) >= 0; });
+        modelMenu.innerHTML = '';
+        if (!list.length) {
+          var empty = document.createElement('div');
+          empty.className = 'r1-combo-empty';
+          empty.textContent = llmModels.length ? '没有匹配的模型' : '还没有拉取模型列表，请先点「获取」';
+          modelMenu.appendChild(empty);
+          return;
+        }
+        list.forEach(function(m) {
+          var item = document.createElement('button');
+          item.type = 'button';
+          item.className = 'r1-combo-item';
+          item.textContent = m;
+          item.addEventListener('click', function() {
+            modelInput.value = m;
+            modelInput.dispatchEvent(new Event('input', { bubbles: true }));
+            closeModelMenu();
+          });
+          modelMenu.appendChild(item);
+        });
+      }
+      function openModelMenu() {
+        renderModelMenu('');
+        modelMenu.classList.remove('r1-hidden');
+        modelInput.setAttribute('aria-expanded', 'true');
+      }
+      function closeModelMenu() {
+        modelMenu.classList.add('r1-hidden');
+        modelInput.setAttribute('aria-expanded', 'false');
+      }
+      // 点输入框本身展开/收起：箭头是纯展示层，pointer-events:none，点击会落到 input 上
+      modelInput.addEventListener('click', function() {
+        if (modelMenu.classList.contains('r1-hidden')) openModelMenu(); else closeModelMenu();
+      });
+      modelInput.addEventListener('input', function() { renderModelMenu(modelInput.value); });
+      modelInput.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') { closeModelMenu(); return; }
+        if (e.key === 'ArrowDown' && modelMenu.classList.contains('r1-hidden')) { e.preventDefault(); openModelMenu(); }
+      });
+      document.addEventListener('click', function(e) {
+        if (modelCombo && !modelCombo.contains(e.target)) closeModelMenu();
+      });
+
       // 获取模型列表
       document.getElementById('btnFetchModels').addEventListener('click', function() {
         var hint = document.getElementById('llmModelHint');
@@ -1897,14 +1952,13 @@ function getDesktopSettings() {
         hint.textContent = '正在拉取模型列表…';
         R1.request('GET', '/api/v1/llm/models?baseUrl=' + encodeURIComponent(url) + (key ? '&apiKey=' + encodeURIComponent(key) : ''), null, 20000)
           .then(function(res) {
-            var models = res.models || [];
-            document.getElementById('llmModelList').innerHTML = models.map(function(m) {
-              return '<option value="' + R1.escapeHtml(m) + '"></option>';
-            }).join('');
-            hint.textContent = models.length
-              ? ('共获取到 ' + models.length + ' 个模型，点击输入框下拉选择')
+            llmModels = res.models || [];
+            renderModelMenu('');
+            hint.textContent = llmModels.length
+              ? ('共获取到 ' + llmModels.length + ' 个模型，点击输入框展开列表，输入关键字可过滤')
               : ('接口可达，但未返回模型列表（' + res.endpoint + '）');
-            R1.toast(models.length ? ('获取到 ' + models.length + ' 个模型') : '没有返回模型', models.length ? 'ok' : 'err');
+            R1.toast(llmModels.length ? ('获取到 ' + llmModels.length + ' 个模型') : '没有返回模型', llmModels.length ? 'ok' : 'err');
+            if (llmModels.length) openModelMenu();
           })
           .catch(function(e) {
             hint.textContent = '获取失败：' + e.message;

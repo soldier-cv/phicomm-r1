@@ -52,7 +52,8 @@
     document.documentElement.setAttribute('data-theme', current);
     document.documentElement.classList.toggle('dark', current !== CLEAR);
 
-    var href = '../assets/' + (current === CLEAR ? 'clear.css' : 'blackgold.css');
+    // 版本号随发版更新：避免主题切换后浏览器拿旧缓存样式表
+    var href = '../assets/' + (current === CLEAR ? 'clear.css' : 'blackgold.css') + '?v=0.5.5';
     var link = document.getElementById('r1ThemeCss');
     if (link && link.getAttribute('href') !== href) link.setAttribute('href', href);
 

@@ -40,8 +40,8 @@ module.exports = function renderMobileLayout(activePage, pageTitle, mainContentH
   <link rel="icon" type="image/x-icon" href="../assets/favicon.ico">
   <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
   <title>R1 · ${pageTitle}</title>
-  <link rel="stylesheet" href="../assets/fonts.css">
-  <link rel="stylesheet" id="r1ThemeCss" href="../assets/blackgold.css">
+  <link rel="stylesheet" href="../assets/fonts.css?v=0.5.5">
+  <link rel="stylesheet" id="r1ThemeCss" href="../assets/blackgold.css?v=0.5.5">
   <script src="../assets/r1-theme.js"></script>
 </head>
 <body class="bg-surface font-body-md text-body-md text-on-surface flex flex-col min-h-screen" id="mobileBodyRoot">
@@ -94,7 +94,7 @@ ${bottomNavHtml}
     </div>
   </nav>
 
-  <script src="../assets/r1-engine.js?v=0.5.3"></script>
+  <script src="../assets/r1-engine.js?v=0.5.5"></script>
   <script>
     R1.onStateChange(function(st) {
       const modeEl = document.getElementById('mHdrModeText');
