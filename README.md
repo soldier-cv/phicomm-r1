@@ -18,14 +18,17 @@ L1  桥（Janus 顶替 device 包）—— 唤醒/ASR/灯环  【很少改，改
 
 ## 界面预览
 
-同一套服务、两份静态页面。以下截图来自真机，仅展示局域网地址，不含任何密钥或令牌。
+Web 控制台有两套外观（黑金暗色 / 清透轻拟态），同一份 DOM 只换样式表，由右上角按钮切换。下面各截一屏首页与音乐页；截图来自真机，仅展示局域网地址，不含任何密钥或令牌。
 
-| 桌面端 | 移动端 |
+| 黑金 · 首页 | 黑金 · 音乐 |
 |---|---|
-| ![桌面端首页](docs/screenshots/desktop-home.png) | ![移动端首页](docs/screenshots/mobile-home.png) |
-| ![桌面端音乐](docs/screenshots/desktop-music.png) | ![移动端音乐](docs/screenshots/mobile-music.png) |
+| ![黑金首页](docs/screenshots/desktop-home.png) | ![黑金音乐](docs/screenshots/desktop-music.png) |
 
-首页聚合播报、音量、蓝牙、睡眠定时、灯环与最近对话；音乐页把在线搜歌、黑胶主控、同步歌词、自建曲库与点歌音源开关放在一屏。两套主题（黑金 / 清透）由右上角按钮切换，同一份 DOM 只换样式表。
+| 清透 · 首页 | 清透 · 音乐 |
+|---|---|
+| ![清透首页](docs/screenshots/desktop-home-clear.png) | ![清透音乐](docs/screenshots/desktop-music-clear.png) |
+
+首页聚合播报、音量、蓝牙、睡眠定时、灯环与最近对话；音乐页把在线搜歌、黑胶主控、同步歌词、自建曲库与点歌音源开关放在一屏。移动端另有紧凑单列 + 底部四宫格布局（入口 `http://<音箱IP>:8686/mobile/home.html`），不在预览图内。
 
 ## 文档
 
