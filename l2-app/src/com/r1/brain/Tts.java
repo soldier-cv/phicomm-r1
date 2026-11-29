@@ -37,7 +37,8 @@ public class Tts implements TextToSpeech.OnInitListener {
         if (status != TextToSpeech.SUCCESS) {
             failed = true;
             failReason = "onInit status=" + status;
-            Log.e(TAG, "TTS 初始化失败: " + failReason);
+            // 这台机器没有系统中文引擎是常态，播报实际走 HTTP TTS；用 WARN 避免日志页一片红。
+            Log.w(TAG, "系统 TTS 不可用(" + failReason + ")，播报走 HTTP TTS");
             return;
         }
         try {

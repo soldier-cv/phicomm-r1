@@ -44,6 +44,23 @@ public class Brain {
         void onError(String message);
     }
 
+    /**
+     * 一次请求的结果：回复文本 + 实际处理引擎。
+     *
+     * <p>为什么要带引擎：网页历史原先无条件写配置里的模型名，「现在几点了」这种
+     * 本地命中的句子（耗时 1~2ms）也标成大模型，用户以为白花了 token。
+     */
+    public static final class Result {
+        public final String text;
+        /** local=本地意图；echo=回显模式；llm=真的调用了大模型。 */
+        public final String engine;
+
+        public Result(String text, String engine) {
+            this.text = text;
+            this.engine = engine;
+        }
+    }
+
     /** 已有一条指令在处理、且短时间拿不到执行权。 */
     public static class BusyException extends Exception {
         public BusyException(String message) {
@@ -193,8 +210,9 @@ public class Brain {
                 @Override
                 public void run() {
                     try {
-                        final String reply = request(Config.load(ctx), userText);
-                        Log.i(TAG, "ok, cost=" + (System.currentTimeMillis() - t0) + "ms len=" + reply.length());
+                        final Result result = request(Config.load(ctx), userText);
+                        final String reply = result.text;
+                        Log.i(TAG, "ok, engine=" + result.engine + ", cost=" + (System.currentTimeMillis() - t0) + "ms len=" + reply.length());
                         main.post(new Runnable() {
                             @Override
                             public void run() {
@@ -224,12 +242,12 @@ public class Brain {
      *
      * @param cfg      配置快照
      * @param userText 用户文本
-     * @return 回复文本
+     * @return 回复文本与实际处理引擎（本地意图 / 回显 / 大模型）
      * @throws BusyException 5 秒内拿不到执行权（上一条还在处理）
      * @author xudong.hua,deepseek
      * @since 2026-11-05 12:00 星期四
      */
-    public String request(Config cfg, String userText) throws Exception {
+    public Result request(Config cfg, String userText) throws Exception {
         if (closed) throw new IllegalStateException("服务正在关闭");
         boolean locked = false;
         try {
@@ -244,15 +262,15 @@ public class Brain {
         }
     }
 
-    private String requestLocked(Config cfg, String userText) throws Exception {
+    private Result requestLocked(Config cfg, String userText) throws Exception {
         String localReply = tryLocalCommand(userText);
         if (localReply != null) {
-            return localReply;
+            return new Result(localReply, "local");
         }
         if (cfg.isEchoMode()) {
-            return "收到指令：「" + userText + "」。（当前尚未配置大模型 API Key，处于回显验证模式；前往设置页填入 Key 即可开启真实 AI 对话）";
+            return new Result("收到指令：「" + userText + "」。（当前尚未配置大模型 API Key，处于回显验证模式；前往设置页填入 Key 即可开启真实 AI 对话）", "echo");
         }
-        return callLlm(cfg, userText);
+        return new Result(callLlm(cfg, userText), "llm");
     }
 
     /** 本地意图路由（见 {@link IntentRouter}）：命中即返回，未命中返回 null 交给大模型。 */

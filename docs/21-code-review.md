@@ -156,4 +156,14 @@ logcat "FATAL EXCEPTION"  → 0
 - 验证：`build-pages.js` / `verify-pages.js` / `verify-css.js` 全绿；`build.ps1` 通过并部署真机；设备端新歌词接口返回 1796 字符 LRC；浏览器实测曲库 322 首、勾选框 `rgb(245,200,114)`、播放后歌词 53 行且高亮跟随。
 - 取舍：未把自建曲库列表和「在线搜歌」的云源列表合并——前者是「我的曲库」，后者是「去找歌」，两个入口语义不同，合并会让「自建曲库」按钮出现两处反而更乱。
 
+## 2026-11-29 移动端走查：闹钟空胶囊 / 底栏被挤出 / 日志与意图标注
+
+- 「闹钟备注」空胶囊：移动端把时间、备注、动作、添加四个控件塞进一行，`.r1-select` 又带 `width:100%`，实测备注框被挤到 21px（placeholder 看不见，像空胶囊）；桌面端同区域有 437px 宽，正常。改成两行（时间+备注 / 动作+添加），各控件 `min-w-0`，360/375/412px 三档实测备注框 141/149/167px。桌面模板未动——它本来就没问题，改了反而破坏宽屏布局。
+- 底栏第 4 格看不见：不是 nav 本身坏了，而是 ASR 自定义区三个控件挤一行，把 `document.scrollWidth` 撑到 451px（视口 412px）；`position:fixed` 的底栏按 451px 布局宽度定位，第 4 格「设置」就被推出屏幕，还带出横向滚动条。改成两段（网关地址独占一行 / 令牌+用量一行），两主题三档宽度实测无溢出，4 格全部可见。
+- `Should have subtitle controller already set`：Android 5.1 MediaPlayer 内部日志，代码里没有调用任何字幕 API，播放正常，属系统噪音，不动。
+- `recvfrom failed: ECONNRESET`：浏览器预连接/探活建连即断，单次刷五六条把真异常淹掉；`HttpServer` worker 的 catch 里对 SocketException 的断连类不再记 WARN。部署后确认不再新增。
+- 系统 TTS `onInit status=-1`：这台机器没有系统中文引擎，播报实际走 HTTP TTS，原先用 ERR 刷屏；降为 WARN 并写明「播报走 HTTP TTS」。
+- 「现在几点了」其实**没有**走大模型（costMs=1~6ms），但 `/api/v1/chat` 和历史无条件写配置里的模型名，看起来像调了 LLM。`Brain.request` 改为返回 `Result{text,engine}`，engine 区分 local/echo/llm；HTTP 与语音两条链路共用，历史和响应都标成「本地意图」。实测：报时 engine=local/model=本地意图/6ms，讲笑话 engine=llm/model=plan/deepseek-flash/2076ms。
+- 验证：页面构建与 CSS/路由校验全绿；APK 编译并部署真机；浏览器在黑金/清透 × 360/375/412px 六组组合下复测布局与底栏。
+
 

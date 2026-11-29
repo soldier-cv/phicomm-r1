@@ -240,7 +240,13 @@ public class HttpServer {
                             try {
                                 handle(s);
                             } catch (Throwable t) {
-                                Log.w(TAG, "handle error " + CURRENT_REQUEST.get() + ": " + t);
+                                // 浏览器预连接、探活会建连后立刻断开，recvfrom ECONNRESET 不是故障；
+                                // 这类日志一次能刷五六条，把真正的异常淹掉，故只记非断连错误。
+                                String msg = String.valueOf(t.getMessage());
+                                boolean disconnect = t instanceof java.net.SocketException
+                                        && (msg.contains("ECONNRESET") || msg.contains("Connection reset")
+                                        || msg.contains("Broken pipe"));
+                                if (!disconnect) Log.w(TAG, "handle error " + CURRENT_REQUEST.get() + ": " + t);
                             } finally {
                                 try { s.close(); } catch (Throwable ignored) { }
                                 CURRENT_REQUEST.remove();
@@ -686,11 +692,15 @@ public class HttpServer {
             long t0 = System.currentTimeMillis();
             try {
                 Config cfg = Config.load(ctx);
-                String reply = brain.request(cfg, cleanText);
+                Brain.Result result = brain.request(cfg, cleanText);
+                String reply = result.text;
                 long costMs = System.currentTimeMillis() - t0;
+                // 本地意图/回显没花 token，别在历史里冒充大模型，用户会误以为白花钱。
+                String engineLabel = "local".equals(result.engine) ? "本地意图"
+                        : ("echo".equals(result.engine) ? "回显模式" : cfg.model);
 
                 // 语音与网页写同一种历史结构（见 Brain.recordTurn），时间统一北京时间
-                String nowStr = Brain.recordTurn(ctx, cleanText, reply, source, cfg.model, costMs);
+                String nowStr = Brain.recordTurn(ctx, cleanText, reply, source, engineLabel, costMs);
 
                 // 播报必须跟随「合成」设置：选了原厂就走 L1，不能再用 HTTP TTS（grok-tts）顶掉
                 MainService svc = MainService.get();
@@ -702,7 +712,8 @@ public class HttpServer {
                 r.put("ok", true);
                 r.put("reply", reply);
                 r.put("costMs", costMs);
-                r.put("model", cfg.model);
+                r.put("model", engineLabel);
+                r.put("engine", result.engine);
                 r.put("echoMode", cfg.isEchoMode());
                 r.put("time", nowStr);
                 send(out, 200, "application/json; charset=utf-8", r.toString().getBytes("UTF-8"));

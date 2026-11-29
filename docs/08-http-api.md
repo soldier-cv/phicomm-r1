@@ -218,7 +218,7 @@ L2 @ <音箱IP>:8686
 | GET | `/status` | — | `{ok,online,version,uptimeMs,memFreeKb,memTotalKb,socTempC,pid,tts,ttsConfigured,l1,l1Version,port,model,echoMode,volume,volumeMax,volumePct,btSupported,btEnabled}` |
 | GET | `/history` | — | `{ok,history:[…最近 50 条]}` |
 | DELETE | `/history` | — | `{ok,history:[]}` |
-| POST | `/chat` | `{text,source?}` | `{ok,reply,costMs,model,echoMode,time}`；单条 ≤500 字 |
+| POST | `/chat` | `{text,source?}` | `{ok,reply,costMs,engine,model,echoMode,time}`；`engine=local\|echo\|llm`，`model` 本地命中时显示「本地意图」而非配置模型名；单条 ≤500 字 |
 | GET | `/config` | — | `{baseUrl,model,hasKey,echoMode,ttsUrl,ttsModel,ttsVoice,ttsSpeed,hasTtsKey,autoSpeak,haUrl,hasHaToken,hasWeatherKey,weatherCity,alarms}` |
 | POST | `/config` | `{llmBaseUrl?,llmModel?,llmApiKey?,llmSystemPrompt?,ttsUrl?,ttsKey?,ttsModel?,ttsVoice?,ttsSpeed?,autoSpeak?,haUrl?,haToken?,weatherCity?,weatherKey?,alarms?}` | 同上（Key 只回 `hasKey`/`hasTtsKey`） |
 | GET | `/music/list` | — | `{ok,tracks:[{id,title,subTitle,artist,album,format,spec,source,path,hasLrc}]}`（5 秒缓存） |
