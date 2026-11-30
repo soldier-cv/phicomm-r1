@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/r1_bg</item>
+        <item name="android:colorBackground">@color/r1_bg</item>
+        <item name="android:textColorPrimary">@color/r1_fg</item>
+        <item name="android:textColorSecondary">@color/r1_fg_muted</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>
