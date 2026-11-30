@@ -30,13 +30,15 @@ artifacts/*.dex
 artifacts/apktool-out/
 artifacts/jadx-out/
 
-# Android 编译中间产物与私有密钥
-l2-app/build/
-l2-app/*.jks
-l2-app/assets/
+# Android 编译中间产物与私有密钥（源码已收进 src/）
+src/l2-app/build/
+src/l2-app/*.jks
+src/l2-app/assets/
+src/provision-app/build/
+src/provision-app/*.jks
 
 # 探针编译产物
-tools/play-probe/build/
+src/tools/play-probe/build/
 
 # 系统包备份（恢复以设备 /system 为准，见 docs/20-device-ops.md C4）
 artifacts/removed-apps/
@@ -53,7 +55,7 @@ artifacts/removed-apps/
 .openchamber/
 
 # 原厂底包与构建产物：本地可保留用于开发，不入库
-l1/vendor/*.apk
-sysapps/build/
-tools/probe-app/*.apk
+src/l1/vendor/*.apk
+src/sysapps/build/
+src/tools/probe-app/*.apk
 artifacts/echo-*/
