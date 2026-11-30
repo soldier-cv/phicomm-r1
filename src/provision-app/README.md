@@ -5,23 +5,73 @@
 ## 构建
 
 ```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\provision-app\build.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\src\provision-app\build.ps1
+```
+
+可选参数：
+
+```powershell
+# 指定版本（不传则读 AndroidManifest 的 versionName）
+pwsh -File .\src\provision-app\build.ps1 -Version 0.2.0
+# 指定 keystore（CI 用）
+pwsh -File .\src\provision-app\build.ps1 -Keystore <path> -StorePass <pwd> -KeyAlias <alias> -KeyPass <pwd>
 ```
 
 产物：`src/provision-app/build/r1provision.apk`，并自动同步到 `一键安装包/apps/r1provision.apk`。
 
-依赖本机 Android SDK（`LOCALAPPDATA\Android\Sdk`，build-tools 36.0.0 + android-36 platform），无需 Gradle。
+依赖本机 Android SDK（`LOCALAPPDATA\Android\Sdk`；CI 自动识别 `ANDROID_SDK_ROOT`/`ANDROID_HOME`），无需 Gradle。
 
-## 使用
+## 使用（单步向导）
 
 1. 音箱长按配网键 3 秒，进入配网模式（5 分钟超时）。
-2. 手机打开 App，点「扫描热点」；`★` 标记的是疑似音箱热点（SSID 含 phicomm）。
-3. 选中热点，点「连接选中热点」。Android 10+ 会弹系统确认框，需点确认。
-4. 点「读取列表」获取音箱扫到的 WiFi；端口默认 `8989`（原厂 i-Jetty 默认值），如固件改过可手动改。
-5. 选中目标 WiFi，输入密码，点「发送配网」。
-6. 完成后可点「退出配网模式」。
+2. 打开 App →「开始配网」→ 按提示确认音箱已进入配网模式。
+3. App 自动扫描并连接 `phicomm` 热点（Android 10+ 会弹系统确认框）。
+4. 从音箱返回的列表里选家里 WiFi，填密码，点「连接到音箱」。
+5. 结果页显示成功/失败。端口 `8989` 已收进「高级设置」，普通用户无需关心。
 
 > 密码以明文 `password` 字段提交——原厂 `WifiHelper$3` 在 `pwd`/`pwd_v2` 为空时直接使用明文，无需复刻 AES 加密。
+
+## 自动升级
+
+App 内置检查更新（`Updater.java`）：
+
+- 启动时静默检查一次；「高级设置 → 检查更新」可手动触发。
+- 清单来源 **Gitee 优先、GitHub 降级**：读取 Release 附件 `latest.json`，取 `platforms.android.url`。
+- 有新版本时下载 APK，再拉起系统安装器（需用户确认；Android 不允许非 root 静默安装）。
+- 下载地址硬校验：必须 `https://` 且主机属于 gitee.com / github.com / githubusercontent.com。
+
+`latest.json` 结构（由 CI 生成）：
+
+```json
+{
+  "version": "0.2.0",
+  "notes": "...",
+  "pub_date": "2026-11-30T00:00:00Z",
+  "platforms": { "android": { "url": "https://.../r1provision-v0.2.0.apk", "signature": "" } }
+}
+```
+
+## 发布（GitHub Actions）
+
+推 `v*` tag 触发 `.github/workflows/provision-release.yml`：构建 APK → 验签 → 发 GitHub Release（含 `latest.json`）→ 可选同步 Gitee。
+
+### ⚠️ 签名一致性（升级的命门）
+
+CI 必须与本地用**同一把** keystore。换签名 = 已装用户 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`，且无法自动恢复。因此：
+
+- 本地：`signing.properties` + `provision.jks`（均 `.gitignore`，**绝不入库**）。
+- CI：从 GitHub Secrets 恢复同一把 keystore；缺 Secret 时流水线**直接失败**，绝不回退 debug 签名。
+
+需要在 GitHub 仓库配置以下 Secrets / Variables（值只放仓库设置，**不要提交到 git**）：
+
+| 名称 | 类型 | 说明 |
+|---|---|---|
+| `PROVISION_KEYSTORE_B64` | Secret | `provision.jks` 的 Base64（单行） |
+| `PROVISION_KEYSTORE_PASSWORD` | Secret | keystore 密码 |
+| `PROVISION_KEY_PASSWORD` | Secret | key 密码（通常与上面相同） |
+| `PROVISION_KEY_ALIAS` | Variable | 密钥别名（`r1provision`） |
+| `PROVISION_CERT_SHA256` | Secret | 证书 SHA-256 指纹（CI 验签用） |
+| `GITEE_TOKEN` | Secret（可选） | Gitee 私人令牌，配了才同步 Gitee 镜像 |
 
 ## 协议与逆向依据
 

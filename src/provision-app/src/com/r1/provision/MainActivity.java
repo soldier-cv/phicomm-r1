@@ -34,6 +34,7 @@ import android.widget.ViewFlipper;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.File;
 import java.net.InetAddress;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -63,8 +64,11 @@ public class MainActivity extends Activity implements View.OnClickListener {
 
     private EditText edtPort;
     private EditText edtPassword;
-    private TextView scanStatus, resultTitle, resultDetail;
+    private TextView scanStatus, resultTitle, resultDetail, tvVersion;
     private ProgressBar scanProgress, resultProgress;
+
+    // 待安装的更新（设置页下载完成后保持）
+    private File pendingApk;
 
     private BroadcastReceiver scanReceiver;
     private int selectedAp = -1;
@@ -115,11 +119,20 @@ public class MainActivity extends Activity implements View.OnClickListener {
         int[] ids = {
                 R.id.btnStart, R.id.btnSettings, R.id.btnGuideNext, R.id.btnGuideBack,
                 R.id.btnScanRetry, R.id.btnScanNext, R.id.btnConfig, R.id.btnWifiBack,
-                R.id.btnResultDone, R.id.btnSettingsBack
+                R.id.btnResultDone, R.id.btnSettingsBack, R.id.btnCheckUpdate
         };
         for (int id : ids) findViewById(id).setOnClickListener(this);
 
+        tvVersion = (TextView) findViewById(R.id.tvVersion);
+        tvVersion.setText("版本 " + Updater.currentVersion(this));
+
         requestPermissions();
+        // 启动时静默检查一次更新（不打扰：只在有新版本时提示）
+        new Handler().postDelayed(new Runnable() {
+            public void run() {
+                silentCheckUpdate();
+            }
+        }, 1500);
     }
 
     private void requestPermissions() {
@@ -188,6 +201,9 @@ public class MainActivity extends Activity implements View.OnClickListener {
                 break;
             case R.id.btnSettingsBack:
                 show(S_WELCOME);
+                break;
+            case R.id.btnCheckUpdate:
+                checkUpdateManual();
                 break;
             default:
                 break;
@@ -470,6 +486,73 @@ public class MainActivity extends Activity implements View.OnClickListener {
                 }
             }
         }).start();
+    }
+
+    // ---------- 在线更新 ----------
+
+    private void silentCheckUpdate() {
+        Updater.check(this, new Updater.Callback() {
+            public void onResult(final Updater.UpdateInfo info) {
+                if (!info.available) return; // 静默：无更新/失败都不打扰
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        tvVersion.setText("版本 " + info.currentVersion + "（发现新版 v" + info.latestVersion + "）");
+                        tvVersion.setTextColor(getResources().getColor(R.color.r1_primary));
+                    }
+                });
+            }
+        });
+    }
+
+    private void checkUpdateManual() {
+        if (pendingApk != null && pendingApk.exists()) {
+            // 已下载，直接进入安装
+            Updater.install(this, pendingApk);
+            return;
+        }
+        tvVersion.setText("正在检查更新…");
+        tvVersion.setTextColor(getResources().getColor(R.color.r1_fg_muted));
+        Updater.check(this, new Updater.Callback() {
+            public void onResult(final Updater.UpdateInfo info) {
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        if (info.error != null) {
+                            tvVersion.setText("检查失败：" + info.error);
+                            tvVersion.setTextColor(getResources().getColor(R.color.r1_warn));
+                            return;
+                        }
+                        if (!info.available) {
+                            tvVersion.setText("已是最新版本 v" + info.currentVersion);
+                            tvVersion.setTextColor(getResources().getColor(R.color.r1_success));
+                            return;
+                        }
+                        tvVersion.setText("正在下载 v" + info.latestVersion + "…");
+                        tvVersion.setTextColor(getResources().getColor(R.color.r1_primary));
+                        new Thread(new Runnable() {
+                            public void run() {
+                                try {
+                                    final File apk = Updater.download(MainActivity.this, info.apkUrl, info.latestVersion);
+                                    runOnUiThread(new Runnable() {
+                                        public void run() {
+                                            pendingApk = apk;
+                                            tvVersion.setText("已下载 v" + info.latestVersion + "，点击「检查更新」安装");
+                                            tvVersion.setTextColor(getResources().getColor(R.color.r1_success));
+                                        }
+                                    });
+                                } catch (final Exception e) {
+                                    runOnUiThread(new Runnable() {
+                                        public void run() {
+                                            tvVersion.setText("下载失败：" + e.getMessage());
+                                            tvVersion.setTextColor(getResources().getColor(R.color.r1_warn));
+                                        }
+                                    });
+                                }
+                            }
+                        }).start();
+                    }
+                });
+            }
+        });
     }
 
     @Override

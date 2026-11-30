@@ -1,0 +1,223 @@
+name: Provision App Release
+
+# 手机端配网 App 的打包与发布。
+#   推 tag v*          → 构建 APK、发 GitHub Release、生成 latest.json（客户端据此检查更新）
+#   workflow_dispatch  → 只构建 APK 作为 artifact（不发布，方便先验证）
+#
+# 签名一致性是自动升级的命门：CI 必须用与本地/上一版同一把 keystore，
+# 否则已安装用户覆盖安装会 INSTALL_FAILED_UPDATE_INCOMPATIBLE。
+# 因此没配 keystore Secret 时**直接失败**，绝不回退临时 debug 签名。
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: provision-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  APP_DIR: src/provision-app
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Ensure Android SDK components
+        shell: pwsh
+        run: |
+          $sdk = $env:ANDROID_SDK_ROOT
+          if (-not $sdk) { $sdk = $env:ANDROID_HOME }
+          if (-not $sdk) { throw "ANDROID_SDK_ROOT / ANDROID_HOME 都没设置" }
+          $sdkmanager = Join-Path $sdk 'cmdline-tools/latest/bin/sdkmanager.bat'
+          if (-not (Test-Path $sdkmanager)) {
+            # 部分镜像把 cmdline-tools 放在别处
+            $alt = Get-ChildItem (Join-Path $sdk 'cmdline-tools') -Recurse -Filter sdkmanager.bat -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($alt) { $sdkmanager = $alt.FullName }
+          }
+          if (-not (Test-Path $sdkmanager)) { throw "找不到 sdkmanager: $sdkmanager" }
+          'y' | & $sdkmanager --licenses | Out-Null
+          & $sdkmanager "platform-tools" "build-tools;36.0.0" "platforms;android-36"
+          if ($LASTEXITCODE -ne 0) { throw "安装 Android SDK 组件失败" }
+          Write-Host "ANDROID_SDK_ROOT=$sdk"
+
+      # 版本号唯一来源：tag（v0.2.0）或 workflow_dispatch 不发布时读 manifest
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          $ver = ''
+          if ("${{ github.ref_type }}" -eq 'tag') {
+            $raw = "${{ github.ref_name }}"
+            $t = $raw -replace '^[vV]', ''
+            if ($t -notmatch '^(\d+\.\d+\.\d+)$') {
+              throw "标签 '$raw' 不是 v<major>.<minor>.<patch>，拒绝发版"
+            }
+            $ver = $Matches[1]
+          } else {
+            $mf = Get-Content "src/provision-app/AndroidManifest.xml" -Raw -Encoding UTF8
+            if ($mf -match 'android:versionName="([^"]+)"') { $ver = $Matches[1] } else { $ver = '0.1.0' }
+            Write-Host "手动触发：使用 manifest 版本 $ver（不发布）"
+          }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$ver"
+          Write-Host "version=$ver"
+
+      # 恢复正式 keystore（缺 Secret 直接失败）
+      - name: Materialize release keystore
+        if: ${{ github.ref_type == 'tag' }}
+        shell: pwsh
+        env:
+          KS_B64: ${{ secrets.PROVISION_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.PROVISION_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ vars.PROVISION_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.PROVISION_KEY_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrWhiteSpace($env:KS_B64)) {
+            throw "缺少 Secret PROVISION_KEYSTORE_B64。自动升级要求每版用同一把签名密钥，拒绝回退临时签名。配置见 src/provision-app/README.md。"
+          }
+          $jks = Join-Path $env:RUNNER_TEMP 'release.jks'
+          [IO.File]::WriteAllBytes($jks, [Convert]::FromBase64String($env:KS_B64))
+          if ((Get-Item $jks).Length -lt 1000) { throw "keystore 落盘异常，检查 PROVISION_KEYSTORE_B64 是否被截断" }
+          Add-Content -Path $env:GITHUB_ENV -Value "PROVISION_KS=$jks"
+          Write-Host "keystore 已就位: $jks"
+
+      - name: Build APK
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ver = '${{ steps.ver.outputs.version }}'
+          $cliArgs = @('-NoProfile','-ExecutionPolicy','Bypass','-File','src/provision-app/build.ps1','-Version',$ver,'-NoDist')
+          if ("${{ github.ref_type }}" -eq 'tag') {
+            if (-not $env:PROVISION_KS) { throw "tag 发版必须提供 PROVISION_KS" }
+            $cliArgs += @('-Keystore',$env:PROVISION_KS)
+            if ($env:PROVISION_KEYSTORE_PASSWORD) { $cliArgs += @('-StorePass',$env:PROVISION_KEYSTORE_PASSWORD) }
+            if ($env:PROVISION_KEY_ALIAS) { $cliArgs += @('-KeyAlias',$env:PROVISION_KEY_ALIAS) }
+            if ($env:PROVISION_KEY_PASSWORD) { $cliArgs += @('-KeyPass',$env:PROVISION_KEY_PASSWORD) }
+          }
+          & pwsh @cliArgs
+          if ($LASTEXITCODE -ne 0) { throw "build.ps1 失败" }
+        env:
+          PROVISION_KEYSTORE_PASSWORD: ${{ secrets.PROVISION_KEYSTORE_PASSWORD }}
+          PROVISION_KEY_ALIAS: ${{ vars.PROVISION_KEY_ALIAS }}
+          PROVISION_KEY_PASSWORD: ${{ secrets.PROVISION_KEY_PASSWORD }}
+
+      # 验签：指纹不符或用了 debug 签名，拒绝发布（否则用户升级会失败）
+      - name: Verify APK signature
+        if: ${{ github.ref_type == 'tag' }}
+        shell: pwsh
+        env:
+          EXPECTED: ${{ secrets.PROVISION_CERT_SHA256 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $apk = 'src/provision-app/build/r1provision.apk'
+          if (-not (Test-Path $apk)) { throw "APK 不存在: $apk" }
+          $sdk = $env:ANDROID_SDK_ROOT; if (-not $sdk) { $sdk = $env:ANDROID_HOME }
+          $bt = Join-Path $sdk 'build-tools/36.0.0'
+          if (-not (Test-Path $bt)) {
+            $bt = (Get-ChildItem (Join-Path $sdk 'build-tools') -Directory | Sort-Object { [version]($_.Name -replace '[^0-9.].*$','') } | Select-Object -Last 1).FullName
+          }
+          $out = & (Join-Path $bt 'apksigner.bat') verify --print-certs $apk 2>&1 | Out-String
+          Write-Host $out
+          $m = [regex]::Match($out, 'SHA-256 digest:\s*([0-9a-fA-F]+)')
+          if (-not $m.Success) { throw "无法解析签名指纹" }
+          $fp = $m.Groups[1].Value.ToLower()
+          if ($env:EXPECTED) {
+            $exp = ($env:EXPECTED -replace '[\s:]','').ToLower()
+            if ($fp -ne $exp) { throw "签名指纹不符：实际 $fp，期望 $exp —— 拒绝发布" }
+            Write-Host "签名指纹校验通过: $fp"
+          } else {
+            Write-Host "未配置 PROVISION_CERT_SHA256，跳过指纹比对（实际 $fp）"
+          }
+
+      - name: Stage release files
+        if: ${{ github.ref_type == 'tag' }}
+        shell: pwsh
+        run: |
+          $ver = '${{ steps.ver.outputs.version }}'
+          $tag = '${{ github.ref_name }}'
+          New-Item -ItemType Directory -Force -Path publish | Out-Null
+          Copy-Item 'src/provision-app/build/r1provision.apk' "publish/r1provision-v$ver.apk" -Force
+          $url = "https://github.com/${{ github.repository }}/releases/download/$tag/r1provision-v$ver.apk"
+          $notes = ((git tag -l --format='%(contents)' $tag) -join "`n").Trim()
+          if (-not $notes) { $notes = (git log -1 --pretty=%B).Trim() }
+          if ([string]::IsNullOrWhiteSpace($notes)) { $notes = "R1 配网助手 v$ver" }
+          $obj = [ordered]@{
+            version   = $ver
+            notes     = $notes
+            pub_date  = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            platforms = @{
+              android = @{ url = $url; signature = '' }
+            }
+          }
+          $obj | ConvertTo-Json -Depth 5 | Out-File -Path publish/latest.json -Encoding utf8NoBOM
+          Get-Content publish/latest.json
+
+      - name: Upload build artifact (manual run)
+        if: ${{ github.ref_type != 'tag' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: r1provision-v${{ steps.ver.outputs.version }}
+          path: src/provision-app/build/r1provision.apk
+          if-no-files-found: error
+
+      - name: Create GitHub Release
+        if: ${{ github.ref_type == 'tag' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            publish/r1provision-v${{ steps.ver.outputs.version }}.apk
+            publish/latest.json
+          fail_on_unmatched_files: true
+          draft: false
+          prerelease: false
+          generate_release_notes: false
+
+      # Gitee 镜像（可选）：配置了 GITEE_TOKEN 才同步，失败不阻断 GitHub 发版
+      - name: Sync to Gitee
+        if: ${{ github.ref_type == 'tag' }}
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          if (-not $env:GITEE_TOKEN) {
+            Write-Host "::warning::未配置 GITEE_TOKEN，跳过 Gitee 镜像"
+            exit 0
+          }
+          $owner = 'huaxudong'
+          $repo = 'phicomm-r1'
+          $tag = '${{ github.ref_name }}'
+          $ver = '${{ steps.ver.outputs.version }}'
+          $api = "https://gitee.com/api/v5/repos/$owner/$repo"
+          $id = $null
+          $create = & curl.exe -s -X POST "$api/releases" `
+            -F "access_token=$($env:GITEE_TOKEN)" -F "tag_name=$tag" `
+            -F "target_commitish=main" -F "name=R1 配网助手 $tag" `
+            -F "body=v$ver" -F "prerelease=false"
+          try { $id = ($create | ConvertFrom-Json).id } catch {}
+          if (-not $id) {
+            try { $id = (& curl.exe -s "$api/releases/tags/$tag?access_token=$($env:GITEE_TOKEN)" | ConvertFrom-Json).id } catch {}
+          }
+          if (-not $id) { throw "未拿到 Gitee Release id" }
+          foreach ($f in @('publish/r1provision-v' + $ver + '.apk','publish/latest.json')) {
+            $n = Split-Path $f -Leaf
+            $nf = $f.Replace('\','/')
+            $resp = & curl.exe -s -X POST "$api/releases/$id/attach_files?access_token=$($env:GITEE_TOKEN)" -F "file=@$nf;filename=$n"
+            Write-Host "Gitee 上传 $n -> $resp"
+          }

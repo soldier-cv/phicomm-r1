@@ -1,2 +1,4 @@
 build/
 *.jks
+keystore.properties
+signing.properties
