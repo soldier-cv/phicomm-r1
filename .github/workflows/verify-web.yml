@@ -4,12 +4,12 @@ on:
   push:
     branches: [main]
     paths:
-      - 'web/**'
+      - 'src/web/**'
       - '.github/workflows/verify-web.yml'
   pull_request:
     branches: [main]
     paths:
-      - 'web/**'
+      - 'src/web/**'
       - '.github/workflows/verify-web.yml'
   workflow_dispatch:
 
@@ -30,10 +30,10 @@ jobs:
           node-version: '22'
 
       - name: Build web pages and bundle
-        run: node web/build-pages.js
+        run: node src/web/build-pages.js
 
       - name: Verify static pages
-        run: node web/verify-pages.js
+        run: node src/web/verify-pages.js
 
       - name: Verify CSS classes
-        run: node web/verify-css.js
+        run: node src/web/verify-css.js

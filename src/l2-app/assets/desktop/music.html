@@ -1,0 +1,559 @@
+<!-- 斐讯 R1 · 音乐 -->
+<!DOCTYPE html>
+<html class="dark" lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta content="width=device-width, initial-scale=1.0" name="viewport">
+  <meta content="web_dashboard" name="shell-type">
+  <meta content="dark" name="color-scheme">
+  <meta content="#0c0e12" name="theme-color">
+  <link rel="icon" type="image/x-icon" href="../assets/favicon.ico">
+  <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+  <title>音乐 · 斐讯 R1 控制台</title>
+  <link rel="stylesheet" href="../assets/fonts.css?v=0.6.0">
+  <link rel="stylesheet" id="r1ThemeCss" href="../assets/blackgold.css?v=0.6.0">
+  <script src="../assets/r1-theme.js"></script>
+</head>
+<body class="r1-desktop-body">
+  <a href="#mainContent" class="r1-skip-link">跳至主内容</a>
+
+  <!-- ================= 左侧自适应导航栏 (Drawer <-> Rail) ================= -->
+  <aside class="r1-aside" aria-label="侧栏导航">
+    <div class="r1-aside-top">
+      <div class="r1-brand-bar">
+        <a href="home.html" class="r1-brand-link" title="斐讯 R1 控制台首页">
+          <div class="r1-brand-mark" aria-hidden="true">
+            <span class="material-symbols-outlined">&#xE32D;</span>
+          </div>
+          <div class="r1-brand-text">
+            <span class="r1-brand-name">斐讯 R1</span>
+            <span class="r1-brand-sub">小讯智脑</span>
+          </div>
+        </a>
+        <button type="button" onclick="R1Theme.toggleRail()" class="r1-btn r1-btn-ghost r1-btn-icon-sm r1-rail-toggle-aside" title="收起侧栏" aria-label="收起侧栏">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
+        </button>
+      </div>
+
+      <div class="r1-nav-wrap">
+        <div class="r1-nav-section-label">控制台</div>
+        <nav class="r1-nav-list" aria-label="主导航">
+
+          <a href="home.html" class="r1-nav-item" title="首页">
+            <span class="material-symbols-outlined" aria-hidden="true">&#xE429;</span>
+            <span class="r1-nav-label">首页</span>
+          </a>
+
+          <a href="chat.html" class="r1-nav-item" title="对话">
+            <span class="material-symbols-outlined" aria-hidden="true">&#xE0CA;</span>
+            <span class="r1-nav-label">对话</span>
+          </a>
+
+          <a href="music.html" aria-current="page" class="r1-nav-item is-active" title="音乐">
+            <span class="material-symbols-outlined" aria-hidden="true">&#xE019;</span>
+            <span class="r1-nav-label">音乐</span>
+          </a>
+
+          <a href="settings.html" class="r1-nav-item" title="设置">
+            <span class="material-symbols-outlined" aria-hidden="true">&#xE8C0;</span>
+            <span class="r1-nav-label">设置</span>
+          </a>
+        </nav>
+      </div>
+    </div>
+
+    <div class="r1-aside-foot">
+      <div class="r1-device-card">
+        <div class="r1-device-row">
+          <span class="r1-subtle">连接状态</span>
+          <span class="r1-row" style="gap:6px;">
+            <span class="r1-dot" id="asideOnlineDot"></span>
+            <span id="asideOnlineText" style="font-weight:600;">离线</span>
+          </span>
+        </div>
+        <div class="r1-device-row">
+          <span class="r1-subtle">硬件</span>
+          <span class="r1-mono r1-muted r1-truncate" id="asideSoc" style="max-width:130px;">--</span>
+        </div>
+        <div class="r1-device-row">
+          <span class="r1-subtle">版本</span>
+          <span class="r1-mono r1-muted r1-truncate" id="asideVer" style="max-width:130px;">--</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ================= 右侧主工作区 ================= -->
+  <div class="r1-shell">
+    <header class="r1-topbar">
+      <div class="r1-topbar-left">
+        <button type="button" onclick="R1Theme.toggleRail()" class="r1-btn r1-btn-ghost r1-btn-icon-sm" title="展开/收起侧栏" aria-label="展开或收起侧栏">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+        </button>
+        <h1 class="r1-page-title" id="mainContent" tabindex="-1">音乐</h1>
+      </div>
+
+      <div class="r1-topbar-right">
+        <!-- 音箱连接状态与地址配置入口 -->
+        <button type="button" onclick="R1.promptSpeakerHost()" class="r1-btn r1-btn-outlined r1-btn-sm" title="点击配置音箱局域网地址或访问令牌">
+          <span class="r1-dot" id="hdrHostDot"></span>
+          <span class="r1-mono" id="hdrHostPill">未连接</span>
+        </button>
+
+        <!-- 主音量状态与一键静音 -->
+        <button type="button" onclick="R1.toggleMute()" class="r1-btn r1-btn-tonal r1-btn-sm" title="点击静音或恢复主音量" aria-label="静音或恢复主音量">
+          <span class="material-symbols-outlined" aria-hidden="true">&#xE049;</span>
+          <span class="r1-mono" id="hdrVolText">40%</span>
+        </button>
+
+        <!-- 外观主题切换：黑金暗色 / 清透新拟态 -->
+        <button type="button" id="r1ThemeBtn" class="r1-theme-btn" onclick="R1Theme.toggle()" title="切换外观主题" aria-label="切换外观主题">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="4"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="r1-main">
+      <div class="r1-container">
+
+        <div class="r1-music-grid">
+          <!-- 左 5 列：黑胶主控卡 + 同步歌词 -->
+          <div class="r1-col" style="gap:20px;">
+            <section class="r1-card">
+              <div class="r1-row" style="gap:20px;flex-wrap:wrap;">
+                <button type="button" onclick="R1.togglePlay()" class="r1-vinyl-btn" title="点击播放或暂停" aria-label="播放或暂停">
+                  <div id="musicVinylDisc" class="r1-vinyl-disc vinyl-spinning vinyl-paused">
+                    <div class="r1-vinyl-center">
+                      <span class="r1-vinyl-label-txt" id="musicDiscLabel">R1 HI-FI</span>
+                      <span class="r1-vinyl-hole"></span>
+                    </div>
+                  </div>
+                </button>
+
+                <div class="r1-col r1-flex-1" style="gap:8px;">
+                  <div class="r1-row-wrap">
+                    <span class="r1-badge r1-badge-primary r1-mono" id="musicFormat">STANDBY</span>
+                    <span class="r1-mono r1-subtle" style="font-size:12px;" id="musicSpecText">--</span>
+                  </div>
+                  <h2 id="musicTitle" class="r1-truncate" style="margin:0;font-size:20px;font-weight:700;">未在播放</h2>
+                  <p id="musicAlbum" class="r1-muted r1-truncate" style="margin:0;font-size:13px;">等待选择曲目</p>
+                </div>
+              </div>
+
+              <!-- 播放进度滑块 -->
+              <div class="r1-col" style="gap:4px;">
+                <input id="musicSeekRange" type="range" min="0" max="1000" value="0" class="r1-slider" aria-label="歌曲播放进度" style="--val:0%;">
+                <div class="r1-row-between r1-mono r1-subtle" style="font-size:12px;">
+                  <span class="r1-primary-text" id="musicCurTime">00:00</span>
+                  <span id="musicTotTime">00:00</span>
+                </div>
+              </div>
+
+              <!-- 播控操作区 -->
+              <div class="r1-row-between" style="flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--r1-border-subtle);">
+                <div class="r1-row" style="gap:10px;">
+                  <button type="button" onclick="R1.prevTrack()" class="r1-btn r1-btn-outlined r1-btn-icon" aria-label="上一曲" title="上一曲">
+                    <span class="material-symbols-outlined" aria-hidden="true">&#xE045;</span>
+                  </button>
+                  <button type="button" onclick="R1.togglePlay()" class="r1-btn r1-btn-primary r1-btn-icon-lg" aria-label="播放或暂停" title="播放 / 暂停">
+                    <span class="material-symbols-outlined" style="font-size:26px;" id="musicPlayIcon" aria-hidden="true">&#xE037;</span>
+                  </button>
+                  <button type="button" onclick="R1.nextTrack()" class="r1-btn r1-btn-outlined r1-btn-icon" aria-label="下一曲" title="下一曲">
+                    <span class="material-symbols-outlined" aria-hidden="true">&#xE044;</span>
+                  </button>
+                </div>
+
+                <button type="button" onclick="R1.toggleLoopMode()" class="r1-btn r1-btn-outlined r1-btn-sm" title="切换循环模式">
+                  <span class="material-symbols-outlined" aria-hidden="true">&#xE040;</span>
+                  <span id="musicLoopLabel">列表循环</span>
+                </button>
+              </div>
+
+              <!-- 音量与睡眠定时 -->
+              <div class="r1-col" style="gap:12px;padding-top:12px;border-top:1px solid var(--r1-border-subtle);">
+                <div class="r1-row" style="gap:8px;">
+                  <span class="material-symbols-outlined r1-primary-text" style="font-size:18px;" aria-hidden="true">&#xE049;</span>
+                  <button type="button" onclick="R1.stepVolume(-5)" class="r1-btn r1-btn-outlined r1-btn-icon-sm r1-mono" aria-label="降低音量">-</button>
+                  <input id="musicVolRange" type="range" min="0" max="100" value="40" class="r1-slider r1-flex-1" aria-label="播放音量" style="--val:40%;">
+                  <button type="button" onclick="R1.stepVolume(5)" class="r1-btn r1-btn-outlined r1-btn-icon-sm r1-mono" aria-label="提高音量">+</button>
+                  <span class="r1-mono r1-primary-text" style="min-width:42px;text-align:right;font-size:12px;" id="musicVolLabel">40%</span>
+                </div>
+
+                <div class="r1-row-between" style="flex-wrap:wrap;gap:8px;">
+                  <span class="r1-subtle" style="font-size:12px;">睡眠定时：<strong class="r1-primary-text r1-mono" id="musicSleepText">未开启</strong></span>
+                  <div class="r1-row-wrap">
+                    <button type="button" onclick="R1.setSleepTimer(15)" class="r1-chip">15 分</button>
+                    <button type="button" onclick="R1.setSleepTimer(30)" class="r1-chip">30 分</button>
+                    <button type="button" onclick="R1.setSleepTimer(60)" class="r1-chip">60 分</button>
+                    <button type="button" onclick="R1.setSleepTimer(0)" class="r1-chip">关闭</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- 同步 LRC 歌词视窗 -->
+            <section class="r1-card" style="min-height:280px;">
+              <div class="r1-card-head">
+                <h2 class="r1-card-title">
+                  <span class="material-symbols-outlined" aria-hidden="true">&#xE405;</span>
+                  <span>同步歌词</span>
+                </h2>
+                <span class="r1-subtle" style="font-size:12px;">点击歌词跳转进度</span>
+              </div>
+              <div id="musicLyricsBox" class="r1-lyrics-viewport"></div>
+            </section>
+          </div>
+
+          <!-- 右 7 列：统一媒体库工作区（在线搜歌 / 已存曲库） -->
+          <section class="r1-card" style="min-height:620px;">
+            <div class="r1-card-head">
+              <div class="r1-seg" role="tablist" aria-label="音乐库视图切换">
+                <button type="button" id="musicViewCloudBtn" role="tab" aria-selected="true" class="r1-seg-btn is-active">在线搜歌</button>
+                <button type="button" id="musicViewLocalBtn" role="tab" aria-selected="false" class="r1-seg-btn">曲库与音频流</button>
+              </div>
+              <span class="r1-badge r1-mono" id="playlistCountText">共 0 首</span>
+            </div>
+
+            <!-- 视图 A：在线云音乐搜索 -->
+            <div id="musicViewCloud" class="r1-col" style="gap:14px;">
+              <div class="r1-row-between" style="flex-wrap:wrap;">
+                <div class="r1-seg" aria-label="搜索音乐源">
+                  <button type="button" id="cloudSrcNetease" onclick="R1.setCloudSource('netease')" class="r1-seg-btn is-active" aria-pressed="true">网易云</button>
+                  <button type="button" id="cloudSrcQQ" onclick="R1.setCloudSource('qq')" class="r1-seg-btn" aria-pressed="false">QQ 音乐</button>
+                  <button type="button" id="cloudSrcSongloft" onclick="R1.setCloudSource('songloft')" class="r1-seg-btn" aria-pressed="false">自建曲库</button>
+                </div>
+                <div class="r1-row" style="gap:8px;">
+                  <span class="r1-subtle" style="font-size:12px;">凭据：</span>
+                  <span id="cloudLoginState" class="r1-badge">未登录</span>
+                  <button type="button" id="cloudLoginBtn" onclick="R1.cloudSetCookie()" class="r1-btn r1-btn-tonal r1-btn-sm">登录 / 配置</button>
+                </div>
+              </div>
+
+              <div class="r1-search-bar">
+                <span class="material-symbols-outlined r1-primary-text" style="font-size:18px;" aria-hidden="true">&#xE8B6;</span>
+                <input id="cloudSearchInput" type="text" placeholder="搜索歌名或歌手，按 Enter 立即搜索" aria-label="云音乐搜索框">
+                <button type="button" onclick="R1.cloudSearch()" class="r1-btn r1-btn-primary r1-btn-sm">搜索</button>
+              </div>
+
+              <div id="cloudResults" class="r1-col" style="gap:8px;max-height:420px;overflow-y:auto;">
+                <div class="r1-empty"><span style="font-size:13px;">输入歌名或歌手后点击搜索</span></div>
+              </div>
+            </div>
+
+            <!-- 视图 B：已存曲库（本机 + 网络流） -->
+            <div id="musicViewLocal" class="r1-col r1-hidden" style="gap:14px;">
+              <div class="r1-row-between" style="flex-wrap:wrap;">
+                <div class="r1-seg" id="musicSourceTabs" aria-label="曲库筛选">
+                  <button type="button" data-src="all" onclick="R1.setMusicSource('all')" class="src-tab r1-seg-btn is-active">全部</button>
+                  <button type="button" data-src="local" onclick="R1.setMusicSource('local')" class="src-tab r1-seg-btn">本机文件</button>
+                  <button type="button" data-src="stream" onclick="R1.setMusicSource('stream')" class="src-tab r1-seg-btn">网络音频流</button>
+                  <button type="button" data-src="songloft" onclick="R1.setMusicSource('songloft')" class="src-tab r1-seg-btn">自建曲库</button>
+                </div>
+                <button type="button" id="btnAddStreamUrl" class="r1-btn r1-btn-tonal r1-btn-sm">添加音频流</button>
+              </div>
+
+              <div class="r1-search-bar">
+                <span class="material-symbols-outlined r1-primary-text" style="font-size:18px;" aria-hidden="true">&#xE03D;</span>
+                <input id="musicSearchInput" type="text" placeholder="按歌名或歌手过滤当前曲库..." aria-label="过滤本机文件与音频流">
+              </div>
+
+              <div id="musicPlaylistBox" class="r1-col" style="gap:8px;max-height:380px;overflow-y:auto;"></div>
+            </div>
+
+            <!-- 底部统一：语音点歌音源优先级开关 -->
+            <div class="r1-subcard r1-row-between" style="margin-top:auto;flex-wrap:wrap;gap:10px;">
+              <span class="r1-subtle" style="font-size:12px;font-weight:600;">语音点歌参与音源</span>
+              <div class="r1-row-wrap" style="gap:14px;">
+                <label class="r1-row" style="gap:6px;cursor:pointer;font-size:13px;" for="mpSongloft">
+                  <input id="mpSongloft" type="checkbox" onchange="R1.toggleMusicProvider('songloft')" class="r1-checkbox">
+                  <span>自建曲库 (Songloft)</span>
+                </label>
+                <label class="r1-row" style="gap:6px;cursor:pointer;font-size:13px;" for="mpNetease">
+                  <input id="mpNetease" type="checkbox" onchange="R1.toggleMusicProvider('netease')" class="r1-checkbox">
+                  <span>网易云</span>
+                </label>
+                <label class="r1-row" style="gap:6px;cursor:pointer;font-size:13px;" for="mpQq">
+                  <input id="mpQq" type="checkbox" onchange="R1.toggleMusicProvider('qq')" class="r1-checkbox">
+                  <span>QQ 音乐</span>
+                </label>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="../assets/r1-engine.js?v=0.6.0"></script>
+  <script>
+    R1.onStateChange(function(st) {
+      var hdrHost = document.getElementById('hdrHostPill');
+      if (hdrHost) {
+        hdrHost.textContent = st.online
+          ? ((st.ip && st.ip !== '--') ? (st.ip + ':8686') : '已连接 :8686')
+          : (st.hostIp ? ('离线 · ' + st.hostIp) : '连接音箱');
+      }
+      var hdrDot = document.getElementById('hdrHostDot');
+      if (hdrDot) hdrDot.className = 'r1-dot' + (st.online ? ' is-online' : '');
+
+      var hdrVol = document.getElementById('hdrVolText');
+      if (hdrVol) hdrVol.textContent = st.muted ? '静音' : (st.volume + '%');
+
+      var asideDot = document.getElementById('asideOnlineDot');
+      if (asideDot) asideDot.className = 'r1-dot' + (st.online ? ' is-online' : '');
+
+      var asideText = document.getElementById('asideOnlineText');
+      if (asideText) {
+        asideText.textContent = st.online ? '在线' : '离线';
+        asideText.className = st.online ? 'r1-success-text' : 'r1-subtle';
+      }
+
+      var soc = document.getElementById('asideSoc');
+      if (soc) soc.textContent = st.online ? (st.hardware + (st.memTotalMb ? (' · ' + st.memTotalMb + 'M') : '')) : '--';
+
+      var ver = document.getElementById('asideVer');
+      if (ver) ver.textContent = st.online ? ('v' + st.version + ' · A' + st.androidRelease) : ':8686';
+    });
+
+    // 全局桌面快捷体验：非输入态按 "/" 快速聚焦主输入框
+    document.addEventListener('keydown', function(e) {
+      var tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+      var isEditable = tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable);
+      if (e.key === '/' && !isEditable && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        var targetInput = document.querySelector('#cmdInput, #chatPageInput, #cloudSearchInput, #musicSearchInput');
+        if (targetInput) {
+          e.preventDefault();
+          targetInput.focus();
+        }
+      }
+    });
+  </script>
+
+  <script>
+    (function() {
+      R1.cloudStatus();
+      R1.loadMusicProviders();
+
+      var viewCloudBtn = document.getElementById('musicViewCloudBtn');
+      var viewLocalBtn = document.getElementById('musicViewLocalBtn');
+      var viewCloud = document.getElementById('musicViewCloud');
+      var viewLocal = document.getElementById('musicViewLocal');
+      function switchMusicView(mode) {
+        var isCloud = mode === 'cloud';
+        viewCloud.classList.toggle('r1-hidden', !isCloud);
+        viewLocal.classList.toggle('r1-hidden', isCloud);
+        viewCloudBtn.classList.toggle('is-active', isCloud);
+        viewLocalBtn.classList.toggle('is-active', !isCloud);
+        viewCloudBtn.setAttribute('aria-selected', isCloud ? 'true' : 'false');
+        viewLocalBtn.setAttribute('aria-selected', isCloud ? 'false' : 'true');
+      }
+      viewCloudBtn.addEventListener('click', function() { switchMusicView('cloud'); });
+      viewLocalBtn.addEventListener('click', function() { switchMusicView('local'); });
+
+      var cloudInput = document.getElementById('cloudSearchInput');
+      cloudInput.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') R1.cloudSearch();
+        else if (e.key === 'Escape') { cloudInput.value = ''; }
+      });
+
+      var searchInput = document.getElementById('musicSearchInput');
+      var searchKw = '';
+      var lastPlaylistSig = '';
+      searchInput.addEventListener('input', function() {
+        searchKw = this.value.trim().toLowerCase();
+        renderPlaylist(R1.getState());
+      });
+
+      var seekRange = document.getElementById('musicSeekRange');
+      var volRange = document.getElementById('musicVolRange');
+      var seeking = false;
+      var draggingVol = false;
+
+      seekRange.addEventListener('pointerdown', function() { seeking = true; });
+      seekRange.addEventListener('input', function() {
+        this.style.setProperty('--val', (Number(this.value) / 10).toFixed(1) + '%');
+      });
+      seekRange.addEventListener('change', function() {
+        seeking = false;
+        R1.seekByRatio(Number(this.value) / 1000);
+      });
+
+      volRange.addEventListener('pointerdown', function() { draggingVol = true; });
+      volRange.addEventListener('input', function() {
+        this.style.setProperty('--val', this.value + '%');
+        document.getElementById('musicVolLabel').textContent = this.value + '%';
+      });
+      volRange.addEventListener('change', function() {
+        draggingVol = false;
+        R1.setVolume(Number(this.value));
+      });
+
+      document.getElementById('musicPlaylistBox').addEventListener('click', function(e) {
+        var rmBtn = e.target.closest ? e.target.closest('[data-remove-stream]') : null;
+        if (rmBtn) {
+          e.stopPropagation();
+          var url = rmBtn.getAttribute('data-remove-stream');
+          if (!url) return;
+          R1.confirmModal({
+            title: '移除网络音频流',
+            desc: '确认从列表中移除该音频流链接？',
+            confirmText: '确认移除',
+            danger: true
+          }).then(function(ok) {
+            if (ok) R1.removeStream(url);
+          });
+          return;
+        }
+        var row = e.target.closest ? e.target.closest('[data-track-idx]') : null;
+        if (row) {
+          var idx = parseInt(row.getAttribute('data-track-idx'), 10);
+          if (!isNaN(idx)) R1.selectTrack(idx);
+        }
+      });
+      document.getElementById('musicPlaylistBox').addEventListener('keydown', function(e) {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        var row = e.target.closest ? e.target.closest('[data-track-idx]') : null;
+        if (!row) return;
+        e.preventDefault();
+        var idx = parseInt(row.getAttribute('data-track-idx'), 10);
+        if (!isNaN(idx)) R1.selectTrack(idx);
+      });
+
+      document.getElementById('btnAddStreamUrl').addEventListener('click', function() {
+        R1.openModal({
+          title: '添加网络音频流',
+          desc: '输入音箱可直接拉取的 HTTP/HTTPS 音频流或电台链接。',
+          confirmText: '添加并播放',
+          fields: [
+            { name: 'url', label: '音频流链接', type: 'url', mono: true, placeholder: 'http://example.com/stream.mp3' },
+            { name: 'title', label: '曲目 / 电台名称', type: 'text', placeholder: '网络音频流', value: '网络音频流' }
+          ]
+        }).then(function(res) {
+          if (!res || !(res.url || '').trim()) return;
+          R1.addStream(res.url.trim(), (res.title || '网络音频流').trim());
+        });
+      });
+
+      function renderPlaylist(st) {
+        var box = document.getElementById('musicPlaylistBox');
+        var list = R1.TRACKS.map(function(t, idx) { return { t: t, idx: idx }; }).filter(function(item) {
+          var matchSrc = st.musicSource === 'all' || item.t.source === st.musicSource;
+          var matchKw = !searchKw || item.t.title.toLowerCase().indexOf(searchKw) >= 0 || item.t.artist.toLowerCase().indexOf(searchKw) >= 0;
+          return matchSrc && matchKw;
+        });
+        var sig = st.musicSource + '|' + st.trackIdx + '|' + searchKw + '|' +
+          R1.TRACKS.map(function(t) { return t.path || t.url || ''; }).join('|');
+        if (sig === lastPlaylistSig) return;
+        lastPlaylistSig = sig;
+        var keepScroll = box.scrollTop;
+        document.getElementById('playlistCountText').textContent = '共 ' + list.length + ' 首';
+
+        if (list.length === 0) {
+          box.innerHTML = ''
+            + '<div class="r1-empty">'
+            + '  <span class="material-symbols-outlined r1-primary-text" style="font-size:28px;" aria-hidden="true">&#xE019;</span>'
+            + '  <span style="font-size:14px;font-weight:600;color:var(--r1-fg);">当前曲库为空</span>'
+            + '  <span class="r1-subtle" style="font-size:12px;">点击「添加音频流」加入网络电台，或在「在线搜歌」里选歌播放</span>'
+            + '</div>';
+          return;
+        }
+
+        box.innerHTML = list.map(function(item) {
+          var t = item.t, idx = item.idx;
+          var active = idx === st.trackIdx;
+          var rm = t.source === 'stream'
+            ? '<button type="button" data-remove-stream="' + R1.escapeHtml(t.url) + '" class="r1-btn r1-btn-danger r1-btn-icon-sm" title="移除该音频流" aria-label="移除该音频流">×</button>'
+            : '';
+          return ''
+            + '<div role="button" tabindex="0" data-track-idx="' + idx + '" class="r1-track-row' + (active ? ' is-active' : '') + '">'
+            + '  <div class="r1-row r1-flex-1" style="min-width:0;">'
+            + '    <span class="r1-mono ' + (active ? 'r1-primary-text' : 'r1-subtle') + '" style="width:24px;font-size:12px;font-weight:600;flex-shrink:0;">' + String(idx + 1).padStart(2, '0') + '</span>'
+            + '    <div class="r1-col" style="gap:2px;min-width:0;">'
+            + '      <span class="r1-truncate ' + (active ? 'r1-primary-text' : '') + '" style="font-size:14px;font-weight:' + (active ? '600' : '500') + ';">' + R1.escapeHtml(t.subTitle) + '</span>'
+            + '      <span class="r1-subtle r1-truncate" style="font-size:12px;">' + R1.escapeHtml(t.artist) + ' · ' + R1.escapeHtml(t.spec) + '</span>'
+            + '    </div>'
+            + '  </div>'
+            + '  <div class="r1-row" style="gap:8px;flex-shrink:0;">'
+            + '    <span class="r1-badge r1-badge-primary r1-mono">' + R1.escapeHtml(t.format) + '</span>'
+            + rm
+            + '  </div>'
+            + '</div>';
+        }).join('');
+        box.scrollTop = keepScroll;
+      }
+
+      var lastRenderedTrack = '';
+      function renderLyrics(st) {
+        var tr = R1.getCurrentTrack();
+        var box = document.getElementById('musicLyricsBox');
+        var lyricSig = tr.id + '|' + (tr.lyrics ? tr.lyrics.length : 0);
+        if (lastRenderedTrack !== lyricSig) {
+          lastRenderedTrack = lyricSig;
+          box.innerHTML = (tr.lyrics && tr.lyrics.length)
+            ? tr.lyrics.map(function(line, i) {
+                return '<div id="mLyric-' + i + '" onclick="R1.seekTo(' + line.t + ')" class="lyric-item">' + R1.escapeHtml(line.txt) + '</div>';
+              }).join('')
+            : '<div class="r1-subtle" style="margin:auto;font-size:13px;">暂无同步歌词</div>';
+        }
+        if (tr.lyrics && tr.lyrics.length) {
+          var activeIdx = 0;
+          for (var i = 0; i < tr.lyrics.length; i++) {
+            if (st.currentTime >= tr.lyrics[i].t) activeIdx = i;
+          }
+          tr.lyrics.forEach(function(_, i) {
+            var el = document.getElementById('mLyric-' + i);
+            if (el) el.classList.toggle('active', i === activeIdx);
+          });
+          // 当前行滚出可视区才带回中间，视野内不动，避免每秒强制复位。
+          var cur = document.getElementById('mLyric-' + activeIdx);
+          if (cur) {
+            var boxRect = box.getBoundingClientRect();
+            var curRect = cur.getBoundingClientRect();
+            if (curRect.top < boxRect.top || curRect.bottom > boxRect.bottom) {
+              box.scrollTop += (curRect.top + curRect.height / 2) - (boxRect.top + boxRect.height / 2);
+            }
+          }
+        }
+      }
+
+      R1.onStateChange(function(st) {
+        var tr = R1.getCurrentTrack();
+        document.getElementById('musicTitle').textContent = tr.title;
+        document.getElementById('musicDiscLabel').textContent = tr.id === 'idle' ? 'R1 HI-FI' : tr.title;
+        document.getElementById('musicFormat').textContent = tr.format;
+        document.getElementById('musicAlbum').textContent = tr.artist + (tr.album ? (' · ' + tr.album) : '');
+        document.getElementById('musicSpecText').textContent = tr.spec;
+        document.getElementById('musicCurTime').textContent = R1.formatTime(st.currentTime);
+        document.getElementById('musicTotTime').textContent = R1.formatTime(tr.duration);
+
+        if (!seeking) {
+          var ratio = tr.duration > 0 ? Math.min(1, st.currentTime / tr.duration) : 0;
+          seekRange.value = String(Math.round(ratio * 1000));
+          seekRange.style.setProperty('--val', (ratio * 100).toFixed(1) + '%');
+        }
+
+        document.getElementById('musicPlayIcon').innerHTML = R1.playPauseGlyph(st.isPlaying, 22);
+        document.getElementById('musicVinylDisc').classList.toggle('vinyl-paused', !st.isPlaying);
+        document.getElementById('musicLoopLabel').textContent = R1.loopName(st.loopMode);
+
+        if (!draggingVol) {
+          var v = st.muted ? 0 : st.volume;
+          document.getElementById('musicVolLabel').textContent = st.muted ? '静音' : (st.volume + '%');
+          volRange.value = String(v);
+          volRange.style.setProperty('--val', v + '%');
+        }
+
+        document.querySelectorAll('#musicSourceTabs .src-tab').forEach(function(btn) {
+          var isAct = btn.getAttribute('data-src') === st.musicSource;
+          btn.className = 'src-tab r1-seg-btn' + (isAct ? ' is-active' : '');
+        });
+
+        document.getElementById('musicSleepText').textContent = st.sleepRemainSec > 0 ? ('剩余 ' + R1.formatTime(st.sleepRemainSec)) : '未开启';
+
+        renderPlaylist(st);
+        renderLyrics(st);
+      });
+    })();
+  </script>
+</body>
+</html>

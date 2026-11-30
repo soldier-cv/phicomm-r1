@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 与 src/web/assets/blackgold.css 同一套黑金微光色板 -->
+    <color name="r1_bg">#0c0e12</color>
+    <color name="r1_surface_card">#171a21</color>
+    <color name="r1_surface_card_2">#1e222b</color>
+    <color name="r1_surface_inset">#101218</color>
+    <color name="r1_surface_rail">#12151b</color>
+    <color name="r1_primary">#f5c872</color>
+    <color name="r1_primary_hover">#fdd68c</color>
+    <color name="r1_on_primary">#231602</color>
+    <color name="r1_fg">#eef0f5</color>
+    <color name="r1_fg_muted">#a9b3c4</color>
+    <color name="r1_fg_subtle">#8894a8</color>
+    <color name="r1_success">#4ade9c</color>
+    <color name="r1_warn">#fbbf24</color>
+    <color name="r1_danger">#f87171</color>
+</resources>

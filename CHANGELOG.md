@@ -61,7 +61,7 @@
 ## [v0.5.0] - 2026-11-27
 
 ### Added
-- **桌面端 Material Design 3 全面重构**：引入双主题语义 Design Token（`web/src/design-system.css`），统一五级按钮层级、M3 Switch 开关、可拖拽 Range Slider 滑块及全局键盘快捷键（`/` 聚焦、`Esc` 清空、`Ctrl+S` 审查配置）。
+- **桌面端 Material Design 3 全面重构**：引入双主题语义 Design Token（`src/web/src/design-system.css`），统一五级按钮层级、M3 Switch 开关、可拖拽 Range Slider 滑块及全局键盘快捷键（`/` 聚焦、`Esc` 清空、`Ctrl+S` 审查配置）。
 - **原生 `<dialog>` 模态组件引擎**：`r1-engine.js` 封装 `openModal` / `confirmModal`，全面替换连接音箱、访问令牌、云音乐 Cookie、Songloft 配置、添加音频流及危险操作的原生 `prompt()` / `confirm()`。
 - **自适应桌面壳层**：支持 240px 侧栏抽屉与 76px 图标轨道（Drawer ↔ Rail）自适应与手动折叠，主内容区限宽 `1360px` 并精简顶栏冗余状态。
 - 补齐控制台黑金微光风格 `favicon.ico` 与相关 Web 图标链（桌面端与移动端多路径支持）。

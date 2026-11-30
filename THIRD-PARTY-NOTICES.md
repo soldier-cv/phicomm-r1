@@ -9,11 +9,11 @@
 
 | 项 | 说明 |
 |---|---|
-| 文件 | `l1/vendor/Unisound_original.apk`（需自行准备，已在 `.gitignore`，不进入本仓库） |
+| 文件 | `src/l1/vendor/Unisound_original.apk`（需自行准备，已在 `.gitignore`，不进入本仓库） |
 | 版权 | 归原厂 / 云知声所有，**我们不对它主张任何权利** |
-| 用途 | L1 的构建底包：顶替 `com.phicomm.speaker.device` 必须以它为底，`l1/build.ps1` 会校验 SHA-256（`a0548242…f8841bd7`） |
-| 获取方式 | 从你自己的设备拉取：`adb pull /system/app/Unisound/Unisound.apk l1/vendor/Unisound_original.apk` |
-| 发布产物 | `l1/build/r1brain-l1.apk` 是「原厂包 + 我们注入的桥」的组合包，原始部分仍归原厂所有，仅限在你自己的设备上使用 |
+| 用途 | L1 的构建底包：顶替 `com.phicomm.speaker.device` 必须以它为底，`src/l1/build.ps1` 会校验 SHA-256（`a0548242…f8841bd7`） |
+| 获取方式 | 从你自己的设备拉取：`adb pull /system/app/Unisound/Unisound.apk src/l1/vendor/Unisound_original.apk` |
+| 发布产物 | `src/l1/build/r1brain-l1.apk` 是「原厂包 + 我们注入的桥」的组合包，原始部分仍归原厂所有，仅限在你自己的设备上使用 |
 
 ---
 

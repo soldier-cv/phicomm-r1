@@ -6,7 +6,7 @@ description: 斐讯 R1 音箱改造项目的开发手册，覆盖 L1（原厂包
 # R1 项目开发技能
 
 > 这份文件回答「改动之前要知道什么、改完怎么证明它真的能用」。
-> 规则冲突时的优先级：`AGENTS.md` > 本文件 > `docs/` 其它文档。
+> 规则冲突时的优先级：`AGENTS.md` > 本文件 > `src/docs/` 其它文档。
 
 ---
 
@@ -74,12 +74,12 @@ L2 明明拿到了 235244 字节、时长「5.25 秒」，也都上传成功，
 
 | 路径 | 是什么 | 什么时候改 |
 |---|---|---|
-| `l1/` | 顶替 `com.phicomm.speaker.device` 的 Janus 包；只做唤醒/ASR 转发/灯环 | 桥协议变化、灯环动作变化 |
-| `l2-app/` | `com.r1.brain` 业务 App，8686 HTTP 服务 | 99% 的需求 |
-| `web/` | 页面模板 + 样式 + 引擎，构建时内联进 APK | 界面 |
-| `docs/` | 规范与手册：`01-architecture.md` 架构/协议、`22-call-chains.md` 链路、`08-http-api.md` 接口、`20-device-ops.md` 部署/自检/排障、`04-ui.md` 界面 | 行为变化就同步 |
+| `src/l1/` | 顶替 `com.phicomm.speaker.device` 的 Janus 包；只做唤醒/ASR 转发/灯环 | 桥协议变化、灯环动作变化 |
+| `src/l2-app/` | `com.r1.brain` 业务 App，8686 HTTP 服务 | 99% 的需求 |
+| `src/web/` | 页面模板 + 样式 + 引擎，构建时内联进 APK | 界面 |
+| `src/docs/` | 规范与手册：`01-architecture.md` 架构/协议、`22-call-chains.md` 链路、`08-http-api.md` 接口、`20-device-ops.md` 部署/自检/排障、`04-ui.md` 界面 | 行为变化就同步 |
 | `一键安装包/` | 给客户的成品，构建自动同步 APK | 不手改 |
-| `sysapps/` | 已证明走不通的空壳替换工程，留作证据 | 不要动 |
+| `src/sysapps/` | 已证明走不通的空壳替换工程，留作证据 | 不要动 |
 
 L1 打包成本极高（30MB 推送约 100 秒 + 安装 45 秒），**能放 L2 就别放 L1**。
 
@@ -92,9 +92,9 @@ L1 打包成本极高（30MB 推送约 100 秒 + 安装 45 秒），**能放 L2 
 ```powershell
 # 1) 只改 Java 时
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\l2-app\build.ps1
-# 2) 改了 web/ 时（build.ps1 会顺带跑页面构建，但单独跑能更快发现问题）
-node web/build-pages.js
-node web/verify-pages.js
+# 2) 改了 src/web/ 时（build.ps1 会顺带跑页面构建，但单独跑能更快发现问题）
+node src/web/build-pages.js
+node src/web/verify-pages.js
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\l2-app\build.ps1
 
 # 3) 装到设备（先停进程，否则可能装了没换）
@@ -118,19 +118,19 @@ adb -s <IP>:5555 shell "cd /data/local/tmp && nohup sh -c 'pm install -r /data/l
 adb -s <IP>:5555 logcat -d -s R1BRIDGE:V      # 期望 L1 bridge ready, ver=2 + cmd receiver registered
 ```
 
-改 L1 必须同步改 `docs/01-architecture.md` 的协议表与 L2 的 `BridgeProtocol`（两边值逐字一致）。
+改 L1 必须同步改 `src/docs/01-architecture.md` 的协议表与 L2 的 `BridgeProtocol`（两边值逐字一致）。
 
 ### 3.3 改界面
 
 页面是模板字符串 + 构建期内联，**没有运行时框架**：
 
 ```
-web/src/desktop-pages.js  ─┐
-web/src/mobile-pages.js   ─┼─ node web/build-pages.js ─► web/desktop/*.html, web/mobile/*.html
-web/assets/r1-engine.js   ─┘                              + assets/blackgold.css（Tailwind 预生成）
+src/web/src/desktop-pages.js  ─┐
+src/web/src/mobile-pages.js   ─┼─ node src/web/build-pages.js ─► src/web/desktop/*.html, src/web/mobile/*.html
+src/web/assets/r1-engine.js   ─┘                              + assets/blackgold.css（Tailwind 预生成）
 ```
 
-新增用到的 class 必须先确认 `web/verify-css.js` 通过，否则页面样式会「缺一块」。
+新增用到的 class 必须先确认 `src/web/verify-css.js` 通过，否则页面样式会「缺一块」。
 
 ---
 
@@ -170,16 +170,16 @@ web/assets/r1-engine.js   ─┘                              + assets/blackgold
 ## 6. 上机验证（改完必做）
 
 > 完整的四层自检（静态 / 构建 / 接口 / 设备）、常见「假绿」与「改动类型 → 必跑项」见
-> `docs/20-device-ops.md`。下面是最小集：
+> `src/docs/20-device-ops.md`。下面是最小集：
 
-**改意图解析不用上机**：`tools/IntentProbe.java` 能直接跑归一化与点歌解析（反射调用
+**改意图解析不用上机**：`src/tools/IntentProbe.java` 能直接跑归一化与点歌解析（反射调用
 `stripLead` / `fixNearMiss` / `parseSong`，结果写 UTF-8 文件）：
 
 ```powershell
 $sdk = "$env:LOCALAPPDATA\Android\Sdk"
 javac -encoding UTF-8 -bootclasspath "$sdk\platforms\android-36\android.jar" `
-  -cp l2-app\build\classes -d $env:TEMP\probe tools\IntentProbe.java
-java -cp "l2-app\build\classes;$env:TEMP\probe;$sdk\platforms\android-36\android.jar" `
+  -cp src\l2-app\build\classes -d $env:TEMP\probe src\tools\IntentProbe.java
+java -cp "src\l2-app\build\classes;$env:TEMP\probe;$sdk\platforms\android-36\android.jar" `
   com.r1.brain.IntentProbe "$env:TEMP\probe\r.txt"
 Get-Content "$env:TEMP\probe\r.txt" -Encoding UTF8
 ```
@@ -214,19 +214,19 @@ Invoke-WebRequest "$base/api/v1/weather?city=杭州"
 |---|---|---|
 | `adb install` 卡住不动 | —— | 这台机器必卡，改用 `push` + `pm install` |
 | `pm install` 报 Success 但功能没变 | `/data/app/com.r1.brain-*/base.apk` 的时间 | 进程没停，包没真正替换；先 `am force-stop` 再装 |
-| 页面能开但按钮全没反应 | 浏览器控制台 | 内联脚本 SyntaxError，多半是 `web/src` 模板转义层数错了（`verify-pages.js` 会拦 `\``） |
+| 页面能开但按钮全没反应 | 浏览器控制台 | 内联脚本 SyntaxError，多半是 `src/web/src` 模板转义层数错了（`verify-pages.js` 会拦 `\``） |
 | `adb shell pm list packages` 报 `error: closed` | 内存 | 设备内存吃紧，`pm` 起不来；改用 `/proc` 或直接装包 |
 | L2 装完 `l1=False` | 等 30 秒 | L1 心跳 30 秒一次，90 秒窗口内才为 true |
 | 唤醒后没反应 | `logcat -s R1BRIDGE:V` | 桥没起来 / `isBinded` 被改回 false |
 | 同一句话播两遍 | `R1BRIDGE` 日志 | L1 的闲聊抑制补丁没打上（`build.ps1` 4.5 步） |
-| 网页 404 | `node web/verify-pages.js` | 改了模板没重新 build，或 aapt2 资源名被写成反斜杠 |
+| 网页 404 | `node src/web/verify-pages.js` | 改了模板没重新 build，或 aapt2 资源名被写成反斜杠 |
 | 天气返回「网络较忙」 | `logcat -s R1BRAIN:V \| grep wttr` | 根证书过旧（正常会走 HTTP 兜底）、或 wttr 抽风 |
 | 音乐搜不到 | `logcat` 里 `点歌跳过` | 未登录时会员曲目取不到地址，属预期 |
 | 灯环点了没反应 | `/api/v1/l1/light` 返回的 `l1` | L1 不在线，或 `Bridge` 的反射方法名与原厂不一致 |
-| 每句话都回「我没听清」 | `/api/v1/logs` 找 `EACCES` | L1 录音文件权限没放开（跨 UID），见 `docs/22-call-chains.md` 的 ASR 章节 |
+| 每句话都回「我没听清」 | `/api/v1/logs` 找 `EACCES` | L1 录音文件权限没放开（跨 UID），见 `src/docs/22-call-chains.md` 的 ASR 章节 |
 | 识别成「嗯嗯」「悟空悟空」这类无关内容 | 按 §9 把 wav 拉下来看时长/声道 | **双声道交织被当单声道写盘**，用 §9.2 的判据确认 |
 | 日志里证据总被冲掉 | `/api/v1/logs` 环形缓冲只有 50 条 | 「压制原厂播报」心跳每 2 分钟一条；复现后**立刻**截图/保存，别等 |
-| 点歌播报「正在为你播放」但没声音 | `logcat` 找 `NuCachedSource2: source returned error -1` | mediaserver 拉不动网易云 CDN；已由 `MusicRelay` 中转到 127.0.0.1 播放（见 `docs/22-call-chains.md` 音乐章节） |
+| 点歌播报「正在为你播放」但没声音 | `logcat` 找 `NuCachedSource2: source returned error -1` | mediaserver 拉不动网易云 CDN；已由 `MusicRelay` 中转到 127.0.0.1 播放（见 `src/docs/22-call-chains.md` 音乐章节） |
 | 闹钟只念备注、不念天气 | `/api/v1/config` 里闹钟的 `action` | 缺 `action=weather`；网页端新增闹钟要选「天气」 |
 | 闹钟天气总是「当前网络较忙」 | `logcat` 找 `NetworkOnMainThreadException` | 天气查询必须在后台线程（`AlarmScheduler` 已改） |
 
@@ -235,7 +235,7 @@ Invoke-WebRequest "$base/api/v1/weather?city=杭州"
 ## 8. 提交与文档
 
 - 提交信息用中文，带语义前缀（`feat/fix/docs/refactor/chore`），正文写「为什么」。
-- 行为变了就改 `docs/`：协议 → `01-architecture.md`，接口 → `08-http-api.md`/HttpServer 注释，部署/自检/排障 → `20-device-ops.md`，规范 → `AGENTS.md`。
+- 行为变了就改 `src/docs/`：协议 → `01-architecture.md`，接口 → `08-http-api.md`/HttpServer 注释，部署/自检/排障 → `20-device-ops.md`，规范 → `AGENTS.md`。
 - 每次代码审查的结论写进 `CHANGELOG.md` 的 Unreleased 段（「为什么」而非过程日志），不要只留在对话里。
 - 一键安装包里的 APK 由 `build.ps1` 自动同步，**不要手工替换**。
 

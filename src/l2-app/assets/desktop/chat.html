@@ -1,0 +1,337 @@
+<!-- 斐讯 R1 · 对话 -->
+<!DOCTYPE html>
+<html class="dark" lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta content="width=device-width, initial-scale=1.0" name="viewport">
+  <meta content="web_dashboard" name="shell-type">
+  <meta content="dark" name="color-scheme">
+  <meta content="#0c0e12" name="theme-color">
+  <link rel="icon" type="image/x-icon" href="../assets/favicon.ico">
+  <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+  <title>对话 · 斐讯 R1 控制台</title>
+  <link rel="stylesheet" href="../assets/fonts.css?v=0.6.0">
+  <link rel="stylesheet" id="r1ThemeCss" href="../assets/blackgold.css?v=0.6.0">
+  <script src="../assets/r1-theme.js"></script>
+</head>
+<body class="r1-desktop-body">
+  <a href="#mainContent" class="r1-skip-link">跳至主内容</a>
+
+  <!-- ================= 左侧自适应导航栏 (Drawer <-> Rail) ================= -->
+  <aside class="r1-aside" aria-label="侧栏导航">
+    <div class="r1-aside-top">
+      <div class="r1-brand-bar">
+        <a href="home.html" class="r1-brand-link" title="斐讯 R1 控制台首页">
+          <div class="r1-brand-mark" aria-hidden="true">
+            <span class="material-symbols-outlined">&#xE32D;</span>
+          </div>
+          <div class="r1-brand-text">
+            <span class="r1-brand-name">斐讯 R1</span>
+            <span class="r1-brand-sub">小讯智脑</span>
+          </div>
+        </a>
+        <button type="button" onclick="R1Theme.toggleRail()" class="r1-btn r1-btn-ghost r1-btn-icon-sm r1-rail-toggle-aside" title="收起侧栏" aria-label="收起侧栏">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
+        </button>
+      </div>
+
+      <div class="r1-nav-wrap">
+        <div class="r1-nav-section-label">控制台</div>
+        <nav class="r1-nav-list" aria-label="主导航">
+
+          <a href="home.html" class="r1-nav-item" title="首页">
+            <span class="material-symbols-outlined" aria-hidden="true">&#xE429;</span>
+            <span class="r1-nav-label">首页</span>
+          </a>
+
+          <a href="chat.html" aria-current="page" class="r1-nav-item is-active" title="对话">
+            <span class="material-symbols-outlined" aria-hidden="true">&#xE0CA;</span>
+            <span class="r1-nav-label">对话</span>
+          </a>
+
+          <a href="music.html" class="r1-nav-item" title="音乐">
+            <span class="material-symbols-outlined" aria-hidden="true">&#xE019;</span>
+            <span class="r1-nav-label">音乐</span>
+          </a>
+
+          <a href="settings.html" class="r1-nav-item" title="设置">
+            <span class="material-symbols-outlined" aria-hidden="true">&#xE8C0;</span>
+            <span class="r1-nav-label">设置</span>
+          </a>
+        </nav>
+      </div>
+    </div>
+
+    <div class="r1-aside-foot">
+      <div class="r1-device-card">
+        <div class="r1-device-row">
+          <span class="r1-subtle">连接状态</span>
+          <span class="r1-row" style="gap:6px;">
+            <span class="r1-dot" id="asideOnlineDot"></span>
+            <span id="asideOnlineText" style="font-weight:600;">离线</span>
+          </span>
+        </div>
+        <div class="r1-device-row">
+          <span class="r1-subtle">硬件</span>
+          <span class="r1-mono r1-muted r1-truncate" id="asideSoc" style="max-width:130px;">--</span>
+        </div>
+        <div class="r1-device-row">
+          <span class="r1-subtle">版本</span>
+          <span class="r1-mono r1-muted r1-truncate" id="asideVer" style="max-width:130px;">--</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ================= 右侧主工作区 ================= -->
+  <div class="r1-shell">
+    <header class="r1-topbar">
+      <div class="r1-topbar-left">
+        <button type="button" onclick="R1Theme.toggleRail()" class="r1-btn r1-btn-ghost r1-btn-icon-sm" title="展开/收起侧栏" aria-label="展开或收起侧栏">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+        </button>
+        <h1 class="r1-page-title" id="mainContent" tabindex="-1">对话</h1>
+      </div>
+
+      <div class="r1-topbar-right">
+        <!-- 音箱连接状态与地址配置入口 -->
+        <button type="button" onclick="R1.promptSpeakerHost()" class="r1-btn r1-btn-outlined r1-btn-sm" title="点击配置音箱局域网地址或访问令牌">
+          <span class="r1-dot" id="hdrHostDot"></span>
+          <span class="r1-mono" id="hdrHostPill">未连接</span>
+        </button>
+
+        <!-- 主音量状态与一键静音 -->
+        <button type="button" onclick="R1.toggleMute()" class="r1-btn r1-btn-tonal r1-btn-sm" title="点击静音或恢复主音量" aria-label="静音或恢复主音量">
+          <span class="material-symbols-outlined" aria-hidden="true">&#xE049;</span>
+          <span class="r1-mono" id="hdrVolText">40%</span>
+        </button>
+
+        <!-- 外观主题切换：黑金暗色 / 清透新拟态 -->
+        <button type="button" id="r1ThemeBtn" class="r1-theme-btn" onclick="R1Theme.toggle()" title="切换外观主题" aria-label="切换外观主题">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="4"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="r1-main">
+      
+      <div class="r1-chat-shell">
+        <!-- 顶部工具条 + 快捷指令栏 -->
+        <section class="r1-card r1-card-compact" style="flex-shrink:0;">
+          <div class="r1-row-between" style="flex-wrap:wrap;">
+            <div class="r1-row" style="gap:10px;">
+              <span class="r1-badge r1-badge-primary r1-mono" id="chatModelBadge">小讯</span>
+              <span class="r1-subtle" style="font-size:12px;">发送指令后由音箱自动执行与播报</span>
+            </div>
+            <div class="r1-row" style="gap:12px;">
+              <label class="r1-row" style="gap:8px;cursor:pointer;font-size:13px;" for="chatAutoSpeakSwitch">
+                <span class="r1-muted">自动播报</span>
+                <input id="chatAutoSpeakSwitch" type="checkbox" role="switch" class="r1-switch" checked>
+              </label>
+              <button type="button" id="btnClearChat" class="r1-btn r1-btn-danger r1-btn-sm">清空对话</button>
+            </div>
+          </div>
+
+          <div class="r1-row-wrap" style="padding-top:10px;border-top:1px solid var(--r1-border-subtle);">
+            <span class="r1-subtle" style="font-size:12px;">快捷：</span>
+            <button type="button" onclick="R1.sendCommand('现在几点了')" class="r1-chip">现在几点了</button>
+            <button type="button" onclick="R1.sendCommand('今天天气怎么样')" class="r1-chip">今天天气</button>
+            <button type="button" onclick="R1.sendCommand('把主音量调到 20')" class="r1-chip">音量 20%</button>
+            <button type="button" onclick="R1.sendCommand('调高音量')" class="r1-chip">调高音量</button>
+            <button type="button" onclick="R1.sendCommand('调低音量')" class="r1-chip">调低音量</button>
+            <button type="button" onclick="R1.sendCommand('暂停播放')" class="r1-chip">暂停播放</button>
+            <button type="button" onclick="R1.sendCommand('下一首')" class="r1-chip">下一首</button>
+            <button type="button" onclick="R1.sendCommand('30分钟后定时停止播放')" class="r1-chip">30 分钟停止</button>
+            <button type="button" onclick="R1.sendCommand('系统体检')" class="r1-chip">系统体检</button>
+          </div>
+        </section>
+
+        <!-- 自适应全高消息流 -->
+        <section id="chatStreamBox" class="r1-chat-stream" aria-live="polite" aria-label="对话记录"></section>
+
+        <!-- 底部常驻纯文本输入坞 -->
+        <section class="r1-card r1-card-compact" style="flex-shrink:0;">
+          <div class="r1-search-bar">
+            <span class="material-symbols-outlined r1-primary-text" style="font-size:20px;" aria-hidden="true">&#xE312;</span>
+            <input id="chatPageInput" type="text" maxlength="500" placeholder="给小讯发送指令或提问（Enter 发送，Esc 清空）" aria-label="对话输入框">
+            <button type="button" id="chatClearInputBtn" class="r1-btn r1-btn-ghost r1-btn-sm">清空</button>
+            <button type="button" id="chatPageSendBtn" class="r1-btn r1-btn-primary">
+              <span>发送</span>
+              <span class="material-symbols-outlined" aria-hidden="true">&#xE5D8;</span>
+            </button>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="../assets/r1-engine.js?v=0.6.0"></script>
+  <script>
+    R1.onStateChange(function(st) {
+      var hdrHost = document.getElementById('hdrHostPill');
+      if (hdrHost) {
+        hdrHost.textContent = st.online
+          ? ((st.ip && st.ip !== '--') ? (st.ip + ':8686') : '已连接 :8686')
+          : (st.hostIp ? ('离线 · ' + st.hostIp) : '连接音箱');
+      }
+      var hdrDot = document.getElementById('hdrHostDot');
+      if (hdrDot) hdrDot.className = 'r1-dot' + (st.online ? ' is-online' : '');
+
+      var hdrVol = document.getElementById('hdrVolText');
+      if (hdrVol) hdrVol.textContent = st.muted ? '静音' : (st.volume + '%');
+
+      var asideDot = document.getElementById('asideOnlineDot');
+      if (asideDot) asideDot.className = 'r1-dot' + (st.online ? ' is-online' : '');
+
+      var asideText = document.getElementById('asideOnlineText');
+      if (asideText) {
+        asideText.textContent = st.online ? '在线' : '离线';
+        asideText.className = st.online ? 'r1-success-text' : 'r1-subtle';
+      }
+
+      var soc = document.getElementById('asideSoc');
+      if (soc) soc.textContent = st.online ? (st.hardware + (st.memTotalMb ? (' · ' + st.memTotalMb + 'M') : '')) : '--';
+
+      var ver = document.getElementById('asideVer');
+      if (ver) ver.textContent = st.online ? ('v' + st.version + ' · A' + st.androidRelease) : ':8686';
+    });
+
+    // 全局桌面快捷体验：非输入态按 "/" 快速聚焦主输入框
+    document.addEventListener('keydown', function(e) {
+      var tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+      var isEditable = tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable);
+      if (e.key === '/' && !isEditable && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        var targetInput = document.querySelector('#cmdInput, #chatPageInput, #cloudSearchInput, #musicSearchInput');
+        if (targetInput) {
+          e.preventDefault();
+          targetInput.focus();
+        }
+      }
+    });
+  </script>
+
+  <script>
+    (function() {
+      var streamBox = document.getElementById('chatStreamBox');
+      var input = document.getElementById('chatPageInput');
+      var sendBtn = document.getElementById('chatPageSendBtn');
+      var clearInputBtn = document.getElementById('chatClearInputBtn');
+      var autoSpeakSwitch = document.getElementById('chatAutoSpeakSwitch');
+      var btnClearChat = document.getElementById('btnClearChat');
+
+      function send() {
+        var v = input.value.trim();
+        if (!v) return;
+        input.value = '';
+        stickBottom = true;
+        R1.sendCommand(v, 'Web 对话终端');
+      }
+      sendBtn.addEventListener('click', send);
+      clearInputBtn.addEventListener('click', function() { input.value = ''; input.focus(); });
+      input.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') send();
+        else if (e.key === 'Escape') { input.value = ''; }
+      });
+
+      autoSpeakSwitch.addEventListener('change', function() {
+        R1.updateConfig({ autoSpeak: !!this.checked });
+      });
+
+      btnClearChat.addEventListener('click', function() {
+        R1.confirmModal({
+          title: '清空对话历史',
+          desc: '将同时清空控制台与音箱端的近期对话记录，此操作不可恢复。',
+          confirmText: '确认清空',
+          danger: true
+        }).then(function(ok) {
+          if (ok) R1.clearChatHistory();
+        });
+      });
+
+      function copyText(txt) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(txt).catch(function() { R1.toast('复制失败，请手动选择文本', 'err'); });
+        } else {
+          var ta = document.createElement('textarea');
+          ta.value = txt;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); } catch (e) {}
+          document.body.removeChild(ta);
+        }
+        R1.toast('已复制到剪贴板', 'ok');
+      }
+
+      var lastChatSig = '__init__';
+      var stickBottom = true;
+      streamBox.addEventListener('scroll', function() {
+        stickBottom = (streamBox.scrollHeight - streamBox.scrollTop - streamBox.clientHeight) < 60;
+      });
+      streamBox.addEventListener('click', function(e) {
+        var btn = e.target.closest ? e.target.closest('[data-chat-action]') : null;
+        if (!btn) return;
+        var idx = parseInt(btn.getAttribute('data-idx'), 10);
+        var item = R1.getState().chatHistory[idx];
+        if (!item || typeof item.text !== 'string' || !item.text) return;
+        if (btn.getAttribute('data-chat-action') === 'copy') copyText(item.text);
+        else R1.speak(item.text);
+      });
+
+      R1.onStateChange(function(st) {
+        var modeBadge = st.config.hasKey
+          ? (st.config.llmModel || 'GLM-4.5-Flash')
+          : ((st.config.llmModel || 'GLM-4.5-Flash') + ' · 待配密钥');
+        document.getElementById('chatModelBadge').textContent = modeBadge;
+        autoSpeakSwitch.checked = st.config.autoSpeak !== false;
+
+        var sig = (st.chatHistory || []).map(function(item) {
+          return item.id + '|' + (item.status || '') + '|' + (item.text || '').length;
+        }).join(',');
+        if (sig === lastChatSig) return;
+        lastChatSig = sig;
+
+        if (!st.chatHistory || st.chatHistory.length === 0) {
+          streamBox.innerHTML = ''
+            + '<div class="r1-empty" style="margin:auto;width:100%;max-width:460px;">'
+            + '  <span class="material-symbols-outlined r1-primary-text" style="font-size:32px;" aria-hidden="true">&#xE0CA;</span>'
+            + '  <span style="font-size:15px;font-weight:600;color:var(--r1-fg);">还没有对话记录</span>'
+            + '  <span class="r1-subtle" style="font-size:13px;">点击上方快捷指令，或在下方输入内容直接与小讯对话</span>'
+            + '</div>';
+          return;
+        }
+
+        streamBox.innerHTML = st.chatHistory.map(function(item, idx) {
+          if (item.role === 'user') {
+            return ''
+              + '<div class="r1-bubble-user">'
+              + '  <div class="r1-bubble-meta">'
+              + '    <span class="r1-primary-text" style="font-weight:600;">' + R1.escapeHtml(item.source || '用户指令') + '</span>'
+              + '    <span class="r1-mono">' + R1.escapeHtml(item.time) + '</span>'
+              + '  </div>'
+              + '  <p style="margin:0;font-size:14px;line-height:1.6;">' + R1.escapeHtml(item.text) + '</p>'
+              + '</div>';
+          }
+          var statusCls = item.status === '失败' ? 'r1-danger-text' : 'r1-success-text';
+          return ''
+            + '<div class="r1-bubble-ai">'
+            + '  <div class="r1-bubble-meta">'
+            + '    <span class="r1-row" style="gap:8px;"><span class="r1-dot is-active"></span><span class="r1-primary-text" style="font-weight:600;">' + R1.escapeHtml(item.model || '小讯') + '</span></span>'
+            + '    <span class="r1-mono ' + statusCls + '">' + R1.escapeHtml(item.status || '已执行') + ' · ' + R1.escapeHtml(item.time) + '</span>'
+            + '  </div>'
+            + '  <p style="margin:0;font-size:14px;line-height:1.65;">' + R1.escapeHtml(item.text) + '</p>'
+            + '  <div class="r1-bubble-foot">'
+            + '    <button type="button" data-chat-action="copy" data-idx="' + idx + '" class="r1-btn r1-btn-outlined r1-btn-sm">复制文本</button>'
+            + '    <button type="button" data-chat-action="speak" data-idx="' + idx + '" class="r1-btn r1-btn-tonal r1-btn-sm">'
+            + '      <span class="material-symbols-outlined" aria-hidden="true">&#xE042;</span><span>重播</span>'
+            + '    </button>'
+            + '  </div>'
+            + '</div>';
+        }).join('');
+        if (stickBottom) streamBox.scrollTop = streamBox.scrollHeight;
+      });
+    })();
+  </script>
+</body>
+</html>

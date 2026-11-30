@@ -14,7 +14,7 @@ L1  桥（Janus 顶替 device 包）—— 唤醒/ASR/灯环  【很少改，改
 
 核心思想：**把「能力」和「迭代」拆开** —— 能力留在 L1（不常变），业务放 L2（天天变）。
 
-已落地：L1 桥（ASR 转发、原厂 MQTT 断开、闲聊抑制、灯环）、L2 本地意图与大模型兜底、网易云/QQ/自建曲库点歌、同步歌词、天气、闹钟、音箱运维、双主题控制台（桌面三栏 / 移动底栏）。详细链路见 `docs/22-call-chains.md`。
+已落地：L1 桥（ASR 转发、原厂 MQTT 断开、闲聊抑制、灯环）、L2 本地意图与大模型兜底、网易云/QQ/自建曲库点歌、同步歌词、天气、闹钟、音箱运维、双主题控制台（桌面三栏 / 移动底栏）。详细链路见 `src/docs/22-call-chains.md`。
 
 ## 界面预览
 
@@ -22,11 +22,11 @@ Web 控制台有两套外观（黑金暗色 / 清透轻拟态），同一份 DOM
 
 | 黑金 · 首页 | 黑金 · 音乐 |
 |---|---|
-| ![黑金首页](docs/screenshots/desktop-home.png) | ![黑金音乐](docs/screenshots/desktop-music.png) |
+| ![黑金首页](src/docs/screenshots/desktop-home.png) | ![黑金音乐](src/docs/screenshots/desktop-music.png) |
 
 | 清透 · 首页 | 清透 · 音乐 |
 |---|---|
-| ![清透首页](docs/screenshots/desktop-home-clear.png) | ![清透音乐](docs/screenshots/desktop-music-clear.png) |
+| ![清透首页](src/docs/screenshots/desktop-home-clear.png) | ![清透音乐](src/docs/screenshots/desktop-music-clear.png) |
 
 首页聚合播报、音量、蓝牙、睡眠定时、灯环与最近对话；音乐页把在线搜歌、黑胶主控、同步歌词、自建曲库与点歌音源开关放在一屏。移动端另有紧凑单列 + 底部四宫格布局（入口 `http://<音箱IP>:8686/mobile/home.html`），不在预览图内。
 
@@ -37,11 +37,11 @@ Web 控制台有两套外观（黑金暗色 / 清透轻拟态），同一份 DOM
 | 文档 | 内容 |
 |---|---|
 | `AGENTS.md` | 开发硬规则、验证命令、流程与已知坑（Agent 必读） |
-| **`docs/22-call-chains.md`** | **运行时全链路：一句话/一次点击之后走了哪些链路、调了哪些接口、失败怎么办** |
-| `docs/01-architecture.md` | 分层设计、L1↔L2 v3 协议、设备档案、L1 构建、术语 |
-| `docs/08-http-api.md` | 8686 对外 HTTP 接口契约（请求/响应字段、鉴权） |
-| **`docs/20-device-ops.md`** | **部署、瘦身、回退、自检矩阵与排障（命令带期望输出）** |
-| `docs/04-ui.md` | 界面结构、设计令牌与页面落点（实现以 `web/` 为准） |
+| **`src/docs/22-call-chains.md`** | **运行时全链路：一句话/一次点击之后走了哪些链路、调了哪些接口、失败怎么办** |
+| `src/docs/01-architecture.md` | 分层设计、L1↔L2 v3 协议、设备档案、L1 构建、术语 |
+| `src/docs/08-http-api.md` | 8686 对外 HTTP 接口契约（请求/响应字段、鉴权） |
+| **`src/docs/20-device-ops.md`** | **部署、瘦身、回退、自检矩阵与排障（命令带期望输出）** |
+| `src/docs/04-ui.md` | 界面结构、设计令牌与页面落点（实现以 `src/web/` 为准） |
 | `CHANGELOG.md` | 版本变更记录 |
 | `THIRD-PARTY-NOTICES.md` | 许可与第三方声明 |
 
@@ -70,18 +70,18 @@ Web 控制台有两套外观（黑金暗色 / 清透轻拟态），同一份 DOM
 | 自建曲库 | 音乐 → 云音乐 → 自建曲库 | 否 | 填服务地址与令牌后可直接浏览全量曲库 |
 | 访问令牌 | 设置 → 安全 | 否 | 设置后 `/api/**` 强制校验，可用 `?token=` 传入 |
 
-ASR 网关接入步骤：在网关控制台发放带 `short` scope 的令牌 → 在本项目设置页填地址/令牌 → 点「查看网关用量」验证连通 → 点「上传 WAV 识别测试」验证转写。网关侧接口见兄弟仓库 `../asr-gateway/docs/INTEGRATION.md`，本项目契约见 `docs/22-call-chains.md`。
+ASR 网关接入步骤：在网关控制台发放带 `short` scope 的令牌 → 在本项目设置页填地址/令牌 → 点「查看网关用量」验证连通 → 点「上传 WAV 识别测试」验证转写。网关侧接口见兄弟仓库 `../asr-gateway/docs/INTEGRATION.md`，本项目契约见 `src/docs/22-call-chains.md`。
 
 ## 工具与运维
 
 ```powershell
 一键安装包\一键安装.bat                                # 客户一键包（交互式输入 IP）
-pwsh tools\r1-doctor.ps1                               # 设备体检
-python tools\verify-mic-exclusive.py <IP>              # 验证麦克风独占性
-tools\probe-app\                                       # 录音探针（装完即卸）
+pwsh src\tools\r1-doctor.ps1                               # 设备体检
+python src\tools\verify-mic-exclusive.py <IP>              # 验证麦克风独占性
+src\tools\probe-app\                                       # 录音探针（装完即卸）
 ```
 
-部署与排障命令（含期望输出）见 `docs/20-device-ops.md`。
+部署与排障命令（含期望输出）见 `src/docs/20-device-ops.md`。
 
 ## 设计前提
 
@@ -95,21 +95,21 @@ tools\probe-app\                                       # 录音探针（装完�
 ## 许可
 
 本项目自己的代码是 **MIT**（见 `LICENSE`），不包含任何第三方项目源代码。
-原厂底包 `l1/vendor/Unisound_original.apk` 不随仓库分发（已在 `.gitignore`），L1 构建需自行准备，说明见 `THIRD-PARTY-NOTICES.md`。
+原厂底包 `src/l1/vendor/Unisound_original.apk` 不随仓库分发（已在 `.gitignore`），L1 构建需自行准备，说明见 `THIRD-PARTY-NOTICES.md`。
 
 ## 目录约定
 
 ```
 phicomm-r1/
-├── README.md              本文件
-├── AGENTS.md              Agent 协作与规范指南
-├── CLAUDE.md              Claude 指令入口（@AGENTS.md）
-├── CHANGELOG.md           版本变更
-├── docs/                  最终文档（5 篇）+ screenshots/
-├── web/                   控制台前端源码与构建脚本
-├── l2-app/                L2 业务服务源码与极速构建脚本
-├── l1/                    L1 桥源码与构建脚本
-├── tools/                 运维脚本与探针
-├── 一键安装包/             免环境交付包（含 adb.exe、r1brain.apk）
+├── README.md / AGENTS.md / CLAUDE.md / CHANGELOG.md
+├── src/                       所有源码（统一收拢于此）
+│   ├── l1/                    L1 桥源码与构建脚本
+│   ├── l2-app/                L2 业务服务源码与极速构建脚本
+│   ├── provision-app/         手机端配网 App（独立安卓工程）
+│   ├── web/                   控制台前端源码与构建脚本
+│   ├── sysapps/               原厂空壳替换工程（留作证据）
+│   ├── tools/                 运维脚本与探针
+│   └── docs/                  规范手册 + screenshots/
+├── 一键安装包/             免环境交付包（含 adb.exe、r1brain.apk、r1provision.apk）
 └── artifacts/             样本与备份（不进 git）
 ```

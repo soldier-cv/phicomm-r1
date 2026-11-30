@@ -1,0 +1,579 @@
+<!-- 斐讯 R1 · 首页 -->
+<!DOCTYPE html>
+<html class="dark" lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta content="width=device-width, initial-scale=1.0" name="viewport">
+  <meta content="web_dashboard" name="shell-type">
+  <meta content="dark" name="color-scheme">
+  <meta content="#0c0e12" name="theme-color">
+  <link rel="icon" type="image/x-icon" href="../assets/favicon.ico">
+  <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
+  <title>首页 · 斐讯 R1 控制台</title>
+  <link rel="stylesheet" href="../assets/fonts.css?v=0.6.0">
+  <link rel="stylesheet" id="r1ThemeCss" href="../assets/blackgold.css?v=0.6.0">
+  <script src="../assets/r1-theme.js"></script>
+</head>
+<body class="r1-desktop-body">
+  <a href="#mainContent" class="r1-skip-link">跳至主内容</a>
+
+  <!-- ================= 左侧自适应导航栏 (Drawer <-> Rail) ================= -->
+  <aside class="r1-aside" aria-label="侧栏导航">
+    <div class="r1-aside-top">
+      <div class="r1-brand-bar">
+        <a href="home.html" class="r1-brand-link" title="斐讯 R1 控制台首页">
+          <div class="r1-brand-mark" aria-hidden="true">
+            <span class="material-symbols-outlined">&#xE32D;</span>
+          </div>
+          <div class="r1-brand-text">
+            <span class="r1-brand-name">斐讯 R1</span>
+            <span class="r1-brand-sub">小讯智脑</span>
+          </div>
+        </a>
+        <button type="button" onclick="R1Theme.toggleRail()" class="r1-btn r1-btn-ghost r1-btn-icon-sm r1-rail-toggle-aside" title="收起侧栏" aria-label="收起侧栏">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
+        </button>
+      </div>
+
+      <div class="r1-nav-wrap">
+        <div class="r1-nav-section-label">控制台</div>
+        <nav class="r1-nav-list" aria-label="主导航">
+
+          <a href="home.html" aria-current="page" class="r1-nav-item is-active" title="首页">
+            <span class="material-symbols-outlined" aria-hidden="true">&#xE429;</span>
+            <span class="r1-nav-label">首页</span>
+          </a>
+
+          <a href="chat.html" class="r1-nav-item" title="对话">
+            <span class="material-symbols-outlined" aria-hidden="true">&#xE0CA;</span>
+            <span class="r1-nav-label">对话</span>
+          </a>
+
+          <a href="music.html" class="r1-nav-item" title="音乐">
+            <span class="material-symbols-outlined" aria-hidden="true">&#xE019;</span>
+            <span class="r1-nav-label">音乐</span>
+          </a>
+
+          <a href="settings.html" class="r1-nav-item" title="设置">
+            <span class="material-symbols-outlined" aria-hidden="true">&#xE8C0;</span>
+            <span class="r1-nav-label">设置</span>
+          </a>
+        </nav>
+      </div>
+    </div>
+
+    <div class="r1-aside-foot">
+      <div class="r1-device-card">
+        <div class="r1-device-row">
+          <span class="r1-subtle">连接状态</span>
+          <span class="r1-row" style="gap:6px;">
+            <span class="r1-dot" id="asideOnlineDot"></span>
+            <span id="asideOnlineText" style="font-weight:600;">离线</span>
+          </span>
+        </div>
+        <div class="r1-device-row">
+          <span class="r1-subtle">硬件</span>
+          <span class="r1-mono r1-muted r1-truncate" id="asideSoc" style="max-width:130px;">--</span>
+        </div>
+        <div class="r1-device-row">
+          <span class="r1-subtle">版本</span>
+          <span class="r1-mono r1-muted r1-truncate" id="asideVer" style="max-width:130px;">--</span>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ================= 右侧主工作区 ================= -->
+  <div class="r1-shell">
+    <header class="r1-topbar">
+      <div class="r1-topbar-left">
+        <button type="button" onclick="R1Theme.toggleRail()" class="r1-btn r1-btn-ghost r1-btn-icon-sm" title="展开/收起侧栏" aria-label="展开或收起侧栏">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg>
+        </button>
+        <h1 class="r1-page-title" id="mainContent" tabindex="-1">首页</h1>
+      </div>
+
+      <div class="r1-topbar-right">
+        <!-- 音箱连接状态与地址配置入口 -->
+        <button type="button" onclick="R1.promptSpeakerHost()" class="r1-btn r1-btn-outlined r1-btn-sm" title="点击配置音箱局域网地址或访问令牌">
+          <span class="r1-dot" id="hdrHostDot"></span>
+          <span class="r1-mono" id="hdrHostPill">未连接</span>
+        </button>
+
+        <!-- 主音量状态与一键静音 -->
+        <button type="button" onclick="R1.toggleMute()" class="r1-btn r1-btn-tonal r1-btn-sm" title="点击静音或恢复主音量" aria-label="静音或恢复主音量">
+          <span class="material-symbols-outlined" aria-hidden="true">&#xE049;</span>
+          <span class="r1-mono" id="hdrVolText">40%</span>
+        </button>
+
+        <!-- 外观主题切换：黑金暗色 / 清透新拟态 -->
+        <button type="button" id="r1ThemeBtn" class="r1-theme-btn" onclick="R1Theme.toggle()" title="切换外观主题" aria-label="切换外观主题">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><circle cx="12" cy="12" r="4"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="r1-main">
+      <div class="r1-container">
+
+        <!-- 1. 顶部指令交互坞 -->
+        <section class="r1-card">
+          <div class="r1-search-bar">
+            <span class="material-symbols-outlined r1-primary-text" style="font-size:20px;" aria-hidden="true">&#xE312;</span>
+            <input id="cmdInput" type="text" maxlength="500" placeholder="输入指令或对话内容，按 Enter 发送，Esc 清空（按 / 快速聚焦）" aria-label="输入指令或对话内容">
+            <button type="button" id="btnClearCmd" class="r1-btn r1-btn-ghost r1-btn-sm" title="清空输入框 (Esc)">清空</button>
+            <button type="button" id="sendBtn" class="r1-btn r1-btn-primary" aria-label="发送指令">
+              <span>发送</span>
+              <span class="material-symbols-outlined" aria-hidden="true">&#xE5D8;</span>
+            </button>
+          </div>
+
+          <div class="r1-grid-2">
+            <!-- 最近一条用户指令 -->
+            <div class="r1-subcard r1-col" style="justify-content:space-between;gap:8px;">
+              <div class="r1-row-between">
+                <span class="r1-subtle" style="font-size:12px;font-weight:600;" id="homeLastUserSrc">你的指令</span>
+                <span class="r1-mono r1-subtle" style="font-size:12px;" id="homeLastUserTime">待命</span>
+              </div>
+              <p id="homeLastUserText" class="r1-muted" style="margin:0;font-size:14px;line-height:1.55;">还没有对话记录</p>
+            </div>
+
+            <!-- 最近一条小讯回复 -->
+            <div class="r1-subcard r1-col" style="justify-content:space-between;gap:10px;">
+              <div class="r1-col" style="gap:6px;">
+                <div class="r1-row-between">
+                  <span class="r1-row" style="gap:8px;">
+                    <span class="r1-dot is-active" aria-hidden="true"></span>
+                    <span class="r1-primary-text" style="font-size:12px;font-weight:600;" id="homeLastAiMeta">小讯</span>
+                  </span>
+                  <span class="r1-badge" id="homeLastAiStatus">就绪</span>
+                </div>
+                <p id="homeLastAiText" style="margin:0;font-size:14px;line-height:1.55;">在。</p>
+              </div>
+              <div class="r1-row-between" style="padding-top:8px;border-top:1px solid var(--r1-border-subtle);">
+                <a href="chat.html" class="r1-btn r1-btn-ghost r1-btn-sm">完整对话 &rarr;</a>
+                <button type="button" id="btnReplayHome" class="r1-btn r1-btn-tonal r1-btn-sm">
+                  <span class="material-symbols-outlined" aria-hidden="true">&#xE042;</span>
+                  <span>播报回复</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. 主工作台：左 7 列黑胶播控 + 右 5 列硬件与快捷控制 -->
+        <div class="r1-grid-home">
+          <!-- 左列：黑胶唱片播放台 -->
+          <section class="r1-card" style="justify-content:space-between;">
+            <div class="r1-card-head">
+              <div class="r1-row-wrap">
+                <h2 class="r1-card-title">
+                  <span class="material-symbols-outlined" aria-hidden="true">&#xE019;</span>
+                  <span>正在播放</span>
+                </h2>
+                <span class="r1-badge r1-badge-primary" id="homeSourceBadge">音箱本机</span>
+                <span class="r1-badge r1-mono" id="homeDspActiveTag">空闲</span>
+              </div>
+              <div class="r1-spectrum" id="homeSpectrumBox" aria-hidden="true">
+                <div class="spec-bar" style="height:6px;"></div>
+                <div class="spec-bar" style="height:8px;"></div>
+                <div class="spec-bar" style="height:6px;"></div>
+                <div class="spec-bar" style="height:10px;"></div>
+                <div class="spec-bar" style="height:8px;"></div>
+                <div class="spec-bar" style="height:6px;"></div>
+                <div class="spec-bar" style="height:8px;"></div>
+                <div class="spec-bar" style="height:6px;"></div>
+              </div>
+            </div>
+
+            <div class="r1-row" style="gap:24px;flex-wrap:wrap;padding:6px 0;">
+              <button type="button" onclick="R1.togglePlay()" class="r1-vinyl-btn" title="点击播放或暂停" aria-label="播放或暂停">
+                <div id="homeVinylDisc" class="r1-vinyl-disc vinyl-spinning vinyl-paused">
+                  <div class="r1-vinyl-center">
+                    <span class="r1-vinyl-label-txt" id="homeDiscCenterLabel">R1 HI-FI</span>
+                    <span class="r1-vinyl-hole"></span>
+                  </div>
+                </div>
+              </button>
+
+              <div class="r1-col r1-flex-1" style="gap:12px;">
+                <div>
+                  <div class="r1-row" style="gap:8px;">
+                    <span id="homeTrackTitle" class="r1-truncate" style="font-size:20px;font-weight:700;line-height:1.3;">未在播放</span>
+                    <span class="r1-badge r1-badge-primary r1-mono" id="homeTrackFormat">STANDBY</span>
+                  </div>
+                  <p id="homeTrackAlbum" class="r1-muted r1-truncate" style="margin:4px 0 0;font-size:14px;">等待选择曲目</p>
+                </div>
+
+                <div class="r1-lyric-strip">
+                  <span class="material-symbols-outlined" style="font-size:16px;flex-shrink:0;" aria-hidden="true">&#xE405;</span>
+                  <span id="homeLyricLine" class="r1-truncate">暂无歌词</span>
+                </div>
+
+                <div class="r1-col" style="gap:4px;">
+                  <input id="homeSeekRange" type="range" min="0" max="1000" value="0" class="r1-slider" aria-label="播放进度" style="--val:0%;">
+                  <div class="r1-row-between r1-mono r1-subtle" style="font-size:12px;">
+                    <span class="r1-primary-text" id="homeCurTime">00:00</span>
+                    <span id="homeCenterSpec">--</span>
+                    <span id="homeTotTime">00:00</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="r1-row-between" style="padding-top:14px;border-top:1px solid var(--r1-border-subtle);flex-wrap:wrap;">
+              <a href="music.html" class="r1-btn r1-btn-outlined r1-btn-sm">
+                <span class="material-symbols-outlined" aria-hidden="true">&#xE03D;</span>
+                <span>打开曲库</span>
+              </a>
+
+              <div class="r1-row" style="gap:12px;">
+                <button type="button" onclick="R1.prevTrack()" class="r1-btn r1-btn-outlined r1-btn-icon" aria-label="上一曲" title="上一曲">
+                  <span class="material-symbols-outlined" aria-hidden="true">&#xE045;</span>
+                </button>
+                <button type="button" onclick="R1.togglePlay()" id="playBtn" class="r1-btn r1-btn-primary r1-btn-icon-lg" aria-label="播放或暂停" title="播放 / 暂停">
+                  <span class="material-symbols-outlined" style="font-size:26px;" id="playIcon" aria-hidden="true">&#xE037;</span>
+                </button>
+                <button type="button" onclick="R1.nextTrack()" class="r1-btn r1-btn-outlined r1-btn-icon" aria-label="下一曲" title="下一曲">
+                  <span class="material-symbols-outlined" aria-hidden="true">&#xE044;</span>
+                </button>
+              </div>
+
+              <button type="button" onclick="R1.toggleLoopMode()" class="r1-btn r1-btn-outlined r1-btn-sm" title="切换播放循环模式">
+                <span class="material-symbols-outlined" aria-hidden="true">&#xE040;</span>
+                <span id="loopModeText">列表循环</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- 右列：2x2 硬件控制磁贴 + 快捷/灯环控制 -->
+          <div class="r1-col" style="gap:16px;justify-content:space-between;">
+            <div class="r1-grid-2">
+              <!-- 磁贴 1：主音量控制 -->
+              <div class="r1-tile">
+                <div class="r1-tile-head">
+                  <button type="button" onclick="R1.toggleMute()" class="r1-btn r1-btn-ghost r1-btn-sm" style="padding-left:0;font-size:14px;color:var(--r1-fg);" title="点击静音或恢复">
+                    <span class="material-symbols-outlined r1-primary-text" aria-hidden="true">&#xE049;</span>
+                    <span>主音量</span>
+                  </button>
+                  <span class="r1-badge r1-badge-primary r1-mono" id="volVal">40%</span>
+                </div>
+                <div class="r1-row" style="gap:8px;">
+                  <button type="button" onclick="R1.stepVolume(-5)" id="volDec" class="r1-btn r1-btn-outlined r1-btn-icon-sm r1-mono" aria-label="减小音量" title="音量 -5%">-</button>
+                  <input id="volRange" type="range" min="0" max="100" value="40" class="r1-slider r1-flex-1" aria-label="主音量滑块" style="--val:40%;">
+                  <button type="button" onclick="R1.stepVolume(5)" id="volInc" class="r1-btn r1-btn-outlined r1-btn-icon-sm r1-mono" aria-label="增大音量" title="音量 +5%">+</button>
+                </div>
+              </div>
+
+              <!-- 磁贴 2：蓝牙音频 -->
+              <div class="r1-tile">
+                <div class="r1-tile-head">
+                  <span class="r1-tile-title">蓝牙音频</span>
+                  <span class="r1-row" style="gap:6px;">
+                    <span class="r1-dot" id="btDot"></span>
+                    <span class="r1-subtle" style="font-size:12px;" id="btStateLabel">待命</span>
+                  </span>
+                </div>
+                <div class="r1-muted r1-truncate" style="font-size:13px;" id="btDevName">未连接</div>
+                <div class="r1-row" style="gap:8px;">
+                  <button type="button" onclick="R1.toggleBluetooth()" id="btToggleBtn" class="r1-btn r1-btn-tonal r1-btn-sm r1-flex-1">切换开关</button>
+                  <button type="button" onclick="R1.pairBluetooth()" id="btPairBtn" class="r1-btn r1-btn-outlined r1-btn-sm">配对</button>
+                </div>
+              </div>
+
+              <!-- 磁贴 3：睡眠定时 -->
+              <div class="r1-tile">
+                <div class="r1-tile-head">
+                  <span class="r1-tile-title">睡眠定时</span>
+                  <span class="r1-badge r1-badge-primary r1-mono" id="sleepVal">关闭</span>
+                </div>
+                <div class="r1-subtle" style="font-size:12px;" id="sleepDesc">到点自动停止播放</div>
+                <button type="button" onclick="R1.cycleSleepTimer()" class="r1-btn r1-btn-tonal r1-btn-sm" style="width:100%;">循环切换 15 / 30 / 60 分</button>
+              </div>
+
+              <!-- 磁贴 4：投屏接收 (DLNA / AirPlay) -->
+              <div class="r1-tile">
+                <div class="r1-tile-head">
+                  <span class="r1-tile-title">无线投屏</span>
+                  <span class="r1-subtle" style="font-size:12px;">音频接收</span>
+                </div>
+                <div class="r1-row-wrap" id="castRow">
+                  <button type="button" id="castDlnaBadge" onclick="R1.toggleCast('dlna')" class="r1-chip" aria-pressed="false">DLNA</button>
+                  <button type="button" id="castAirplayBadge" onclick="R1.toggleCast('airplay')" class="r1-chip" aria-pressed="false">AirPlay</button>
+                </div>
+                <div class="r1-subtle r1-truncate" style="font-size:12px;min-height:18px;" id="castHint">点击按钮开关接收服务</div>
+              </div>
+            </div>
+
+            <!-- 快捷场景与灯环 -->
+            <section class="r1-card r1-card-compact r1-flex-1" style="justify-content:space-between;">
+              <div class="r1-col" style="gap:8px;">
+                <span class="r1-subtle" style="font-size:12px;font-weight:600;">快捷指令</span>
+                <div class="r1-row-wrap">
+                  <button type="button" onclick="R1.sendCommand('系统体检', '快捷指令')" class="r1-chip">系统体检</button>
+                  <button type="button" onclick="R1.sendCommand('现在几点了', '快捷指令')" class="r1-chip">播报时间</button>
+                  <button type="button" onclick="R1.sendCommand('30分钟后停止播放', '快捷指令')" class="r1-chip">30 分钟睡眠</button>
+                  <button type="button" onclick="R1.sendCommand('今天天气怎么样', '快捷指令')" class="r1-chip">播报天气</button>
+                </div>
+              </div>
+
+              <div class="r1-col" style="gap:8px;padding-top:10px;border-top:1px solid var(--r1-border-subtle);">
+                <div class="r1-row-between">
+                  <span class="r1-subtle" style="font-size:12px;font-weight:600;">音箱灯环</span>
+                  <span id="lightAmbientBadge" class="r1-badge">待机：--</span>
+                </div>
+                <div class="r1-row-wrap">
+                  <button type="button" data-light-mode="wakeup" onclick="R1.setLight('wakeup')" class="r1-chip"><span class="material-symbols-outlined" aria-hidden="true">&#xE0F0;</span>唤醒色</button>
+                  <button type="button" data-light-mode="loading" onclick="R1.setLight('loading')" class="r1-chip">呼吸灯</button>
+                  <button type="button" data-light-mode="dormant" onclick="R1.setLight('dormant')" class="r1-chip">休眠微光</button>
+                  <button type="button" data-light-mode="scan" onclick="R1.setLight('scan')" class="r1-chip"><span class="material-symbols-outlined" aria-hidden="true">&#xE3F0;</span>流光</button>
+                  <button type="button" data-light-mode="off" onclick="R1.setLight('off')" class="r1-chip"><span class="material-symbols-outlined" aria-hidden="true">&#xE0F1;</span>关灯</button>
+                </div>
+                <span class="r1-subtle" style="font-size:11px;">点选即生效并记住为待机灯效；语音对话时会临时让位，结束后回到这里。</span>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- 3. 底部单行紧凑遥测状态带 -->
+        <footer class="r1-telemetry-strip" aria-label="设备运行摘要">
+          <div class="r1-telemetry-group">
+            <span class="r1-telemetry-item">
+              <span class="r1-dot" id="footOnlineDot"></span>
+              <span id="footDevice" class="r1-mono">设备未连接</span>
+            </span>
+            <span class="r1-telemetry-item">
+              <span class="r1-subtle">运行</span>
+              <span id="footUptime" class="r1-mono">00:00:00</span>
+            </span>
+            <span class="r1-telemetry-item">
+              <span class="r1-subtle">内存</span>
+              <span id="footRam" class="r1-mono r1-success-text">--</span>
+              <span id="footRamTotal" class="r1-mono r1-subtle">/ --</span>
+              <span class="r1-mem-meter" aria-hidden="true"><span id="footRamBar" style="width:0%;"></span></span>
+            </span>
+            <span class="r1-telemetry-item">
+              <span class="r1-subtle">温度</span>
+              <span id="footTemp" class="r1-mono">-- °C</span>
+            </span>
+          </div>
+          <span class="r1-telemetry-item">
+            <span class="material-symbols-outlined r1-primary-text" style="font-size:15px;" aria-hidden="true">&#xE425;</span>
+            <span class="r1-subtle">北京时间</span>
+            <span id="footCnTime" class="r1-mono r1-primary-text">--:--:--</span>
+          </span>
+        </footer>
+      </div>
+    </main>
+  </div>
+
+  <script src="../assets/r1-engine.js?v=0.6.0"></script>
+  <script>
+    R1.onStateChange(function(st) {
+      var hdrHost = document.getElementById('hdrHostPill');
+      if (hdrHost) {
+        hdrHost.textContent = st.online
+          ? ((st.ip && st.ip !== '--') ? (st.ip + ':8686') : '已连接 :8686')
+          : (st.hostIp ? ('离线 · ' + st.hostIp) : '连接音箱');
+      }
+      var hdrDot = document.getElementById('hdrHostDot');
+      if (hdrDot) hdrDot.className = 'r1-dot' + (st.online ? ' is-online' : '');
+
+      var hdrVol = document.getElementById('hdrVolText');
+      if (hdrVol) hdrVol.textContent = st.muted ? '静音' : (st.volume + '%');
+
+      var asideDot = document.getElementById('asideOnlineDot');
+      if (asideDot) asideDot.className = 'r1-dot' + (st.online ? ' is-online' : '');
+
+      var asideText = document.getElementById('asideOnlineText');
+      if (asideText) {
+        asideText.textContent = st.online ? '在线' : '离线';
+        asideText.className = st.online ? 'r1-success-text' : 'r1-subtle';
+      }
+
+      var soc = document.getElementById('asideSoc');
+      if (soc) soc.textContent = st.online ? (st.hardware + (st.memTotalMb ? (' · ' + st.memTotalMb + 'M') : '')) : '--';
+
+      var ver = document.getElementById('asideVer');
+      if (ver) ver.textContent = st.online ? ('v' + st.version + ' · A' + st.androidRelease) : ':8686';
+    });
+
+    // 全局桌面快捷体验：非输入态按 "/" 快速聚焦主输入框
+    document.addEventListener('keydown', function(e) {
+      var tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+      var isEditable = tag === 'input' || tag === 'textarea' || tag === 'select' || (e.target && e.target.isContentEditable);
+      if (e.key === '/' && !isEditable && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        var targetInput = document.querySelector('#cmdInput, #chatPageInput, #cloudSearchInput, #musicSearchInput');
+        if (targetInput) {
+          e.preventDefault();
+          targetInput.focus();
+        }
+      }
+    });
+  </script>
+
+  <script>
+    (function() {
+      // 页面打开就回显设备当前的待机灯效，让选中项与徽标一致。
+      // 不依赖 state.online：它在首屏还是 false，等同步完成后才变 true。
+      R1.refreshLightAmbient();
+      setTimeout(function() { R1.refreshLightAmbient(); }, 1500);
+      R1.refreshCast();
+      var cmdInput = document.getElementById('cmdInput');
+      var sendBtn = document.getElementById('sendBtn');
+      var btnClear = document.getElementById('btnClearCmd');
+      var seekRange = document.getElementById('homeSeekRange');
+      var volRange = document.getElementById('volRange');
+      var seeking = false;
+      var draggingVol = false;
+
+      function submitCmd() {
+        var v = cmdInput.value.trim();
+        if (!v) return;
+        cmdInput.value = '';
+        R1.sendCommand(v, 'Web 控制台');
+      }
+      sendBtn.addEventListener('click', submitCmd);
+      btnClear.addEventListener('click', function() { cmdInput.value = ''; cmdInput.focus(); });
+      cmdInput.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') submitCmd();
+        else if (e.key === 'Escape') { cmdInput.value = ''; }
+      });
+
+      // 可拖拽进度条
+      seekRange.addEventListener('pointerdown', function() { seeking = true; });
+      seekRange.addEventListener('input', function() {
+        var pct = (Number(this.value) / 10).toFixed(1) + '%';
+        this.style.setProperty('--val', pct);
+      });
+      seekRange.addEventListener('change', function() {
+        seeking = false;
+        R1.seekByRatio(Number(this.value) / 1000);
+      });
+
+      // 可拖拽主音量条
+      volRange.addEventListener('pointerdown', function() { draggingVol = true; });
+      volRange.addEventListener('input', function() {
+        this.style.setProperty('--val', this.value + '%');
+        document.getElementById('volVal').textContent = this.value + '%';
+      });
+      volRange.addEventListener('change', function() {
+        draggingVol = false;
+        R1.setVolume(Number(this.value));
+      });
+
+      document.getElementById('btnReplayHome').addEventListener('click', function() {
+        var st = R1.getState();
+        var lastAi = st.chatHistory.slice().reverse().find(function(x) { return x.role === 'assistant'; });
+        R1.speak(lastAi ? lastAi.text : '在。');
+      });
+
+      R1.onStateChange(function(st) {
+        var tr = R1.getCurrentTrack();
+        var lastUser = st.chatHistory.slice().reverse().find(function(x) { return x.role === 'user'; });
+        var lastAi = st.chatHistory.slice().reverse().find(function(x) { return x.role === 'assistant'; });
+
+        if (lastUser) {
+          document.getElementById('homeLastUserSrc').textContent = lastUser.source || '控制台指令';
+          document.getElementById('homeLastUserTime').textContent = lastUser.time || '';
+          document.getElementById('homeLastUserText').textContent = '“' + lastUser.text + '”';
+          document.getElementById('homeLastUserText').className = '';
+        } else {
+          document.getElementById('homeLastUserSrc').textContent = '你的指令';
+          document.getElementById('homeLastUserTime').textContent = '待命';
+          document.getElementById('homeLastUserText').textContent = '还没有对话记录';
+          document.getElementById('homeLastUserText').className = 'r1-muted';
+        }
+
+        if (lastAi) {
+          document.getElementById('homeLastAiMeta').textContent = lastAi.model || '小讯';
+          var aiStatus = document.getElementById('homeLastAiStatus');
+          aiStatus.textContent = lastAi.status || '已回复';
+          aiStatus.className = lastAi.status === '失败' ? 'r1-badge r1-badge-danger' : 'r1-badge r1-badge-success';
+          document.getElementById('homeLastAiText').textContent = lastAi.text;
+        } else {
+          document.getElementById('homeLastAiMeta').textContent = '小讯';
+          var aiIdle = document.getElementById('homeLastAiStatus');
+          aiIdle.textContent = st.online ? '在线' : '离线';
+          aiIdle.className = st.online ? 'r1-badge r1-badge-success' : 'r1-badge';
+          document.getElementById('homeLastAiText').textContent = '在。';
+        }
+
+        document.getElementById('homeTrackTitle').textContent = tr.title;
+        document.getElementById('homeDiscCenterLabel').textContent = tr.id === 'idle' ? 'R1 HI-FI' : tr.title;
+        document.getElementById('homeTrackFormat').textContent = tr.format;
+        document.getElementById('homeTrackAlbum').textContent = tr.artist + (tr.album ? (' · ' + tr.album) : '');
+        document.getElementById('homeCurTime').textContent = R1.formatTime(st.currentTime);
+        document.getElementById('homeTotTime').textContent = R1.formatTime(tr.duration);
+        document.getElementById('homeCenterSpec').textContent = tr.spec;
+
+        if (!seeking) {
+          var ratio = tr.duration > 0 ? Math.min(1, st.currentTime / tr.duration) : 0;
+          seekRange.value = String(Math.round(ratio * 1000));
+          seekRange.style.setProperty('--val', (ratio * 100).toFixed(1) + '%');
+        }
+
+        document.getElementById('playIcon').innerHTML = R1.playPauseGlyph(st.isPlaying, 22);
+        document.getElementById('homeVinylDisc').classList.toggle('vinyl-paused', !st.isPlaying);
+        document.getElementById('loopModeText').textContent = R1.loopName(st.loopMode);
+
+        var dspTag = document.getElementById('homeDspActiveTag');
+        if (!st.online) { dspTag.textContent = '离线'; dspTag.className = 'r1-badge'; }
+        else if (st.isPlaying) { dspTag.textContent = '播放中'; dspTag.className = 'r1-badge r1-badge-success'; }
+        else if (st.player.hasTrack) { dspTag.textContent = '已暂停'; dspTag.className = 'r1-badge r1-badge-warn'; }
+        else { dspTag.textContent = '空闲'; dspTag.className = 'r1-badge'; }
+
+        var curLyric = '暂无歌词';
+        if (tr.lyrics && tr.lyrics.length) {
+          curLyric = tr.lyrics[0].txt;
+          for (var i = 0; i < tr.lyrics.length; i++) {
+            if (st.currentTime >= tr.lyrics[i].t) curLyric = tr.lyrics[i].txt;
+          }
+        }
+        document.getElementById('homeLyricLine').textContent = curLyric;
+
+        // 音量
+        if (!draggingVol) {
+          var v = st.muted ? 0 : st.volume;
+          document.getElementById('volVal').textContent = st.muted ? '静音' : (st.volume + '%');
+          volRange.value = String(v);
+          volRange.style.setProperty('--val', v + '%');
+        }
+
+        // 蓝牙
+        var btName = !st.online ? '音箱未连接' : (!st.btSupported ? '硬件不支持' : (st.btEnabled ? (st.btName || '蓝牙已开启') : '蓝牙已关闭'));
+        document.getElementById('btDevName').textContent = btName;
+        document.getElementById('btStateLabel').textContent = !st.btEnabled ? '已关闭' : (st.btDiscoverable ? '可被发现' : '已开启');
+        document.getElementById('btDot').className = 'r1-dot' + (st.btEnabled ? ' is-online' : '');
+        document.getElementById('btToggleBtn').textContent = st.btEnabled ? '关闭蓝牙' : '开启蓝牙';
+
+        // 睡眠定时
+        document.getElementById('sleepVal').textContent = st.sleepRemainSec > 0 ? R1.formatTime(st.sleepRemainSec) : '关闭';
+
+        // 底部遥测
+        document.getElementById('footOnlineDot').className = 'r1-dot' + (st.online ? ' is-online' : '');
+        document.getElementById('footDevice').textContent = st.online ? (st.hardware + ' · Android ' + st.androidRelease) : '音箱未连接';
+        document.getElementById('footUptime').textContent = R1.formatUptime(st.uptimeSec);
+        document.getElementById('footRam').textContent = st.memUsedMb > 0 ? (st.memUsedMb + 'M') : '--';
+        document.getElementById('footRamTotal').textContent = '/ ' + (st.memTotalMb || '--') + 'M';
+        var memPct = (st.memTotalMb > 0 && st.memUsedMb > 0) ? Math.min(100, Math.round((st.memUsedMb / st.memTotalMb) * 100)) : 0;
+        document.getElementById('footRamBar').style.width = memPct + '%';
+        document.getElementById('footTemp').textContent = st.socTemp !== '--' ? (st.socTemp + ' °C') : '-- °C';
+        document.getElementById('footCnTime').textContent = R1.nowTimeStr();
+      });
+
+      setInterval(function() {
+        var st = R1.getState();
+        var bars = document.querySelectorAll('#homeSpectrumBox .spec-bar');
+        bars.forEach(function(b, i) {
+          if (st.isPlaying) {
+            b.style.height = (Math.floor(Math.random() * 18) + 6) + 'px';
+          } else {
+            b.style.height = [5, 8, 6, 10, 8, 6, 8, 5][i] + 'px';
+          }
+        });
+      }, 180);
+    })();
+  </script>
+</body>
+</html>
