@@ -19,7 +19,6 @@ import android.os.SystemClock;
 import android.os.Process;
 import android.util.Log;
 
-import com.r1.brain.dlna.CastPlayer;
 import com.r1.brain.dlna.DlnaRenderer;
 
 import java.io.File;
@@ -179,6 +178,8 @@ public class MainService extends Service {
     private volatile String pendingNativeText = "";
     /** 那一句属于哪一轮（{@link VoiceSession#token()}），收尾只收那一轮。 */
     private volatile int pendingNativeToken = 0;
+    /** 当前播报的仲裁代次：播完/被停时归还喇叭，迟回调不影响新的声源。 */
+    private volatile long speechToken = 0;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     /** 是不是正在等「续听」的下一句（这一轮没有用户说话就该安静收场，别再播「没听清」）。 */
@@ -294,17 +295,43 @@ public class MainService extends Service {
         http = new HttpServer(this, brain, speech);
         http.start();
 
-        // 投屏接收端：自己实现的那套（原厂播放器的接收端开机永远起不来）。
-        // 投屏要出声时先让本地音乐停一下，否则两条流一起走同一个喇叭。
-        CastPlayer.setMusicYielder(new CastPlayer.MusicYielder() {
+        // 统一喇叭仲裁：本机音乐 / DLNA 投屏 / 播报都注册进来，谁出声由 PlaybackArbiter 决定。
+        // 以前只有「投屏让音乐停」这一条单向规则，反方向（投屏中点播放）会两条流一起出声。
+        final SpeechEngine registeredSpeech = speech;
+        PlaybackArbiter arbiter = PlaybackArbiter.get();
+        arbiter.register(PlaybackArbiter.MUSIC, new PlaybackArbiter.Owner() {
             @Override
-            public void yieldForCast() {
-                try {
-                    MusicPlayer.get().pause();
-                } catch (Throwable t) {
-                    Log.w(TAG, "投屏让路失败: " + t);
-                }
+            public String name() { return PlaybackArbiter.MUSIC; }
+            @Override
+            public void pause() { MusicPlayer.get().pauseInternal(); }
+            @Override
+            public void stop() { MusicPlayer.get().stop(); }
+            @Override
+            public boolean resume() { return MusicPlayer.get().resume(); }
+        });
+        arbiter.register(PlaybackArbiter.CAST, new PlaybackArbiter.Owner() {
+            @Override
+            public String name() { return PlaybackArbiter.CAST; }
+            @Override
+            public void pause() { DlnaRenderer.pause(); }
+            @Override
+            public void stop() { DlnaRenderer.stopPlayback(); }
+            @Override
+            public boolean resume() { return DlnaRenderer.resume(); }
+        });
+        arbiter.register(PlaybackArbiter.SPEECH, new PlaybackArbiter.Owner() {
+            @Override
+            public String name() { return PlaybackArbiter.SPEECH; }
+            @Override
+            public void pause() {
+                if (registeredSpeech != null) registeredSpeech.stopQuietly();
             }
+            @Override
+            public void stop() {
+                if (registeredSpeech != null) registeredSpeech.stopQuietly();
+            }
+            @Override
+            public boolean resume() { return false; }
         });
         Config bootCfg = Config.load(this);
         if (bootCfg.castEnabled) {
@@ -746,30 +773,16 @@ public class MainService extends Service {
     /**
      * 把播放和播报停下来，给麦克风让出音频通路。
      *
-     * <p>音乐用 {@link MusicPlayer#pauseForVoice()}、投屏用 {@link DlnaRenderer#pauseForVoice()}：
-     * 会记下「是唤醒停的」，这一轮结束后由 {@link VoiceSession#end(String)} 恢复。
+     * <p>统一交给 {@link PlaybackArbiter}：音乐、投屏、播报三条流都按同一套规则临时挂起，
+     * 这一轮结束后由 {@link VoiceSession#end(String)} 统一恢复。
      *
      * @param reason 触发原因，写进日志便于把「谁停的」和录音质量对上
      */
     private void pauseForVoice(String reason) {
         try {
-            if (MusicPlayer.get().pauseForVoice()) {
-                Log.i(TAG, reason + "：已暂停播放，把音频通路让给麦克风（本轮结束后恢复）");
-            }
+            PlaybackArbiter.get().yieldForVoice(reason);
         } catch (Throwable t) {
-            Log.w(TAG, reason + "：暂停播放失败: " + t);
-        }
-        try {
-            if (DlnaRenderer.pauseForVoice()) {
-                Log.i(TAG, reason + "：已暂停投屏播放，避免录到数字静音（本轮结束后恢复）");
-            }
-        } catch (Throwable t) {
-            Log.w(TAG, reason + "：暂停投屏失败: " + t);
-        }
-        try {
-            if (speech != null) speech.stopQuietly();
-        } catch (Throwable t) {
-            Log.w(TAG, reason + "：停止播报失败: " + t);
+            Log.w(TAG, reason + "：让路失败: " + t);
         }
     }
 
@@ -963,6 +976,9 @@ public class MainService extends Service {
             if (voiceTurn) finishTurn(token, thenListen, "空回复");
             return;
         }
+        // 播报要占用喇叭：网页播报/闹钟会临时暂停音乐或投屏，播完再还回去。
+        // 语音轮里音乐/投屏已被唤醒让路挂起，这里只是登记代次，结束时不重复恢复。
+        speechToken = PlaybackArbiter.get().beginSpeech(voiceTurn ? "语音播报" : "旁路播报");
         Config cfg = Config.load(this);
         boolean nativeVoice = "native".equals(cfg.ttsEngine);
 
@@ -978,6 +994,7 @@ public class MainService extends Service {
 
                 @Override
                 public void onDone() {
+                    releaseSpeechOwner();
                     if (voiceTurn) finishTurn(token, thenListen, "播报完");
                 }
 
@@ -985,6 +1002,7 @@ public class MainService extends Service {
                 public void onError(String message) {
                     if (SpeechEngine.STOPPED.equals(message)) {
                         // 被停掉（新一轮唤醒 / 网页停止 / 「别说了」）不是失败，不能去念原厂兜底
+                        releaseSpeechOwner();
                         if (voiceTurn) session.endIfRound(token, "播报被停止");
                         return;
                     }
@@ -995,6 +1013,16 @@ public class MainService extends Service {
             return;
         }
         speakNative(plainFinal, thenListen, voiceTurn, token);
+    }
+
+    /** 播报结束，把喇叭还给之前的声源（重复调用、迟回调都是幂等的）。 */
+    private void releaseSpeechOwner() {
+        releaseSpeechOwner(speechToken);
+    }
+
+    /** 延时兜底用：带上 scheduling 时的代次，期间有新播报就不会误放新播报占用的喇叭。 */
+    private void releaseSpeechOwner(long token) {
+        PlaybackArbiter.get().endSpeech(token);
     }
 
     /**
@@ -1049,6 +1077,7 @@ public class MainService extends Service {
         pendingNativeId = 0;
         final boolean listen = pendingNativeListen;
         final int token = pendingNativeToken;
+        if (ok) releaseSpeechOwner();
         if (!ok) {
             // 原厂也念不出来：最后一级兜底，保证有声音
             Log.w(TAG, "原厂 TTS 没念出来，退回系统 TTS");
@@ -1071,6 +1100,7 @@ public class MainService extends Service {
      */
     private void finishTurn(int token, boolean thenListen, String reason) {
         // 真的播完了：按字数估的那条兜底计时器作废，否则它到点会把「续听中的这一轮」收掉
+        releaseSpeechOwner();
         cancelPendingFinishLater();
         if (token != session.token()) {
             return;
@@ -1092,10 +1122,12 @@ public class MainService extends Service {
 
     private void finishTurnLater(final int token, int chars, final String reason) {
         long ms = Math.min(95000L, 1500L + chars * 260L);
+        final long speech = speechToken;
         final Runnable r = new Runnable() {
             @Override
             public void run() {
                 pendingFinishLater = null;
+                releaseSpeechOwner(speech);
                 session.endIfRound(token, reason);
             }
         };

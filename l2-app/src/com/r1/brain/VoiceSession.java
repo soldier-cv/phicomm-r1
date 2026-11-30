@@ -5,8 +5,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
-import com.r1.brain.dlna.DlnaRenderer;
-
 /**
  * 一轮语音交互的收尾与灯环状态（L2 侧）。
  *
@@ -274,18 +272,21 @@ public final class VoiceSession {
         active = false;
         main.removeCallbacks(timeout);
         stopListeningLight();
-        boolean resumed = MusicPlayer.get().resumeAfterVoice();
-        boolean castResumed = false;
+        // 统一仲裁：一轮结束只恢复仲裁器记下的那个声源（本机音乐或自建投屏）。
+        // 有 L2 声源要恢复时不能再去恢复原厂播放器，否则两条流一起响。
+        boolean resumed = false;
         try {
-            castResumed = DlnaRenderer.resumeAfterVoice();
+            resumed = PlaybackArbiter.get().endVoice();
         } catch (Throwable t) {
-            Log.w(TAG, "恢复投屏失败: " + t);
+            Log.w(TAG, "恢复播放失败: " + t);
         }
-        // 投屏/蓝牙走的是原厂播放器，L1 在唤醒时暂停了它，这里让 L1 恢复
-        L1Bridge.resumeExternalMedia(ctx);
+        if (!resumed && !PlaybackArbiter.get().hasOwner()) {
+            // 这一轮既没有恢复 L2 声源、也没有新声源抢占：L1 暂停的原厂投屏/蓝牙 A2DP 交给 L1 恢复。
+            // 轮内用户点了播放/发起投屏时不能走这里，否则原厂播放和 L2 音乐会一起响。
+            L1Bridge.resumeExternalMedia(ctx);
+        }
         L1Bridge.sendLight(ctx, ambient);
-        Log.i(TAG, "本轮结束（" + reason + "）" + (resumed ? "，已恢复音乐" : "")
-                + (castResumed ? "，已恢复投屏" : "")
+        Log.i(TAG, "本轮结束（" + reason + "）" + (resumed ? "，已恢复仲裁声源" : "")
                 + "，灯环回到「" + ambient.label() + "」");
     }
 

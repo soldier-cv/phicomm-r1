@@ -217,7 +217,19 @@ WAKE       → L2 停音乐/TTS；灯：L2 下发 loading（2 秒保活）
 - 新增 `type` / `cmd`：老版本记一条日志后丢弃。
 - `L1_VER_FOLLOW_UP = 3`：低于此版本 L2 不自动续听（老 L1 的续听录到静音）。
 
-### 4.7 已知限制（结论，不是待办）
+### 4.7 喇叭仲裁（`PlaybackArbiter`）
+
+`STREAM_MUSIC` 只有一路物理输出，`MusicPlayer`（本机音乐）、自建 DLNA 的 `CastPlayer`、TTS 播报必须互斥。统一由 `PlaybackArbiter` 管三件事：
+
+| 场景 | 行为 |
+|---|---|
+| 用户点本机播放 / 手机发起投屏 | 显式抢占：对方**停掉**，不记恢复；语音轮结束也不会把它放回来 |
+| 唤醒开麦 / 播报要出声 | 临时让路：当前声源暂停并登记为 `suspended` |
+| 一轮语音结束 / 播完 | 没有新声源抢占时恢复 `suspended`；有则不恢复 |
+
+`owner` / `suspended` / `voiceActive` 通过 `/api/v1/playback`（及 `/api/v1/status.playback`）给页面，页面据此显示真正的声源与投屏曲目，并在投屏中点播放时提示会先停掉投屏。
+
+### 4.8 已知限制（结论，不是待办）
 
 | 限制 | 原因 |
 |---|---|
@@ -225,6 +237,7 @@ WAKE       → L2 停音乐/TTS；灯：L2 下发 loading（2 秒保活）
 | 灯环无任意 RGB | 原厂仅暴露预置效果 |
 | `speak` 命令非主路 | L2 主路用 HTTP TTS + `MediaPlayer`；`speak` 只用于原厂 TTS 回执场景，误用会引发 audio 锁 |
 | 播放进度不跨包 | 播放由 L2 自己的 `MediaPlayer` 负责；原厂/蓝牙/DLNA 播放不受 L2 控制 |
+| 原厂/蓝牙 A2DP 不受仲裁 | 走 L1 与原厂播放器，L2 看不到它的曲目和进度；语音轮里只有没有 L2 声源要恢复时才让 L1 恢复原厂播放，避免两边一起响 |
 
 ---
 

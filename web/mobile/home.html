@@ -233,6 +233,9 @@
           <button type="button" id="castAirplayBadge" onclick="R1.toggleCast('airplay')" class="px-2.5 py-1 rounded-full bg-surface-container-lowest border border-outline-variant/50 text-secondary font-label-xs text-label-xs font-mono">AirPlay</button>
           <button type="button" id="btPairBtn" onclick="R1.pairBluetooth()" class="px-2.5 py-1 rounded-full bg-surface-container-lowest border border-outline-variant/50 text-secondary font-label-xs text-label-xs font-mono">蓝牙配对</button>
         </div>
+        <div class="flex items-center gap-2 px-1 flex-wrap">
+          <span id="mPlaybackOwner" class="px-2.5 py-1 rounded-full bg-surface-container-lowest border border-outline-variant/50 text-secondary font-label-xs text-label-xs font-mono">声源：空闲</span>
+        </div>
         <div class="font-label-xs text-label-xs text-secondary/70 font-mono px-1 min-h-[1em]" id="castHint"></div>
 
         <!-- 底部快捷纯文本输入框 (左侧静态键盘标识 &#xE312;，无任何语音拾音按钮) -->

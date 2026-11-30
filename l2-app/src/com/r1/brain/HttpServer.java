@@ -61,7 +61,8 @@ import java.util.regex.Pattern;
  *   GET  /desktop/*.html         → 桌面端 4 个功能页面 (home / chat / music / settings)
  *   GET  /mobile/*.html          → 移动端 4 个功能页面 (home / chat / music / settings)
  *   GET  /assets/*               → 公共字体、样式与引擎脚本 (fonts.css / blackgold.css / clear.css / r1-engine.js / r1-theme.js)
- *   GET  /api/v1/status          → 音箱真实硬件遥测、音量、蓝牙、网络与运行状态
+ *   GET  /api/v1/status          → 音箱真实硬件遥测、音量、蓝牙、网络与运行状态（含 playback 片段）
+ *   GET  /api/v1/playback        → 统一播放状态：谁占着喇叭、本机音乐/DLNA 投屏各自的曲目与进度
  *   GET  /api/v1/history         → 读取对话历史列表（最近 50 条）
  *   DELETE /api/v1/history       → 清空对话历史列表
  *   POST /api/v1/chat            → 发送文本指令或问答，返回执行结果并记录北京时间
@@ -94,6 +95,7 @@ import java.util.regex.Pattern;
  *   GET  /api/v1/l1/light              → 经 L1 控制灯环效果（mode=off|loading|wakeup|dormant|net）
  *   GET  /api/v1/l1/light/state        → 最近一次灯环指令与回执
  *   GET  /api/v1/cast/status           → DLNA / AirPlay 端口是否在听
+ *   POST /api/v1/cast/control          → 控制台控制投屏播放 {action: play|pause|stop}
  *   POST /api/v1/cast/wake             → 唤醒原厂播放器主服务后再探测（没有开关）
  *
  * 鉴权：所有 /api/ 请求必须携带令牌（X-Token / Authorization: Bearer / ?token= /
@@ -581,6 +583,10 @@ public class HttpServer {
 
         if (path.equals("/api/v1/status")) {
             send(out, 200, "application/json; charset=utf-8", status().getBytes("UTF-8"));
+            return;
+        }
+        if (path.equals("/api/v1/playback")) {
+            send(out, 200, "application/json; charset=utf-8", playbackStatus().getBytes("UTF-8"));
             return;
         }
         // 设置/修改访问令牌。首次设置（尚未设置）不需要旧令牌；已设置后改密码必须带旧令牌。
@@ -1437,6 +1443,32 @@ public class HttpServer {
                     "application/json; charset=utf-8", r.toString().getBytes("UTF-8"));
             return;
         }
+        // ---- 自建 DLNA 投屏播放控制：手机推的曲目还在播放器里，控制台可以暂停/继续/停止 ----
+        if (path.equals("/api/v1/cast/control") && method.equals("POST")) {
+            JSONObject req = parseJson(body);
+            String action = req == null ? "" : req.optString("action", "");
+            if (!"play".equals(action) && !"pause".equals(action) && !"stop".equals(action)) {
+                send(out, 400, "application/json; charset=utf-8",
+                        jsonError("action 只能是 play / pause / stop").getBytes("UTF-8"));
+                return;
+            }
+            if ("play".equals(action)) {
+                DlnaRenderer.play();
+            } else if ("pause".equals(action)) {
+                DlnaRenderer.pauseExplicit();
+            } else {
+                DlnaRenderer.stopPlayback();
+            }
+            String result = playbackStatus();
+            // 接收端没开或手机还没推地址时别谎报成功
+            if ("play".equals(action) && !PlaybackArbiter.CAST.equals(new JSONObject(result).optString("owner"))) {
+                send(out, 409, "application/json; charset=utf-8",
+                        jsonError("没有可继续的投屏内容，请先用手机投屏").getBytes("UTF-8"));
+                return;
+            }
+            send(out, 200, "application/json; charset=utf-8", result.getBytes("UTF-8"));
+            return;
+        }
         // ---- 投屏：原厂播放器没有开关接口。这里只能唤醒它的主服务，再按端口是否在听回报。 ----
         if (path.equals("/api/v1/cast/status") || (path.equals("/api/v1/cast/wake") && method.equals("POST"))) {
             boolean woke = false;
@@ -1610,6 +1642,7 @@ public class HttpServer {
     private static boolean methodAllowed(String method, String path) {
         String m = method == null ? "" : method.toUpperCase(Locale.US);
         if (path.equals("/api/v1/status")
+                || path.equals("/api/v1/playback")
                 || path.equals("/api/v1/config/export")
                 || path.equals("/api/v1/music/list")
                 || path.equals("/api/v1/music/lyrics")
@@ -1638,7 +1671,8 @@ public class HttpServer {
         if (path.startsWith("/api/v1/player")) {
             return "GET".equals(m) || "POST".equals(m);
         }
-        if (path.equals("/api/v1/cast/wake")) {
+        if (path.equals("/api/v1/cast/wake")
+                || path.equals("/api/v1/cast/control")) {
             return "POST".equals(m);
         }
         if (path.equals("/api/v1/token")
@@ -1820,6 +1854,26 @@ public class HttpServer {
         out.write(head.getBytes("UTF-8"));
     }
 
+    /**
+     * 统一播放状态：仲裁结果 + 两个播放器的真实片段。
+     *
+     * <p>以前页面只能分别问 /player（本机音乐）和 /receivers（投屏开关），
+     * 既看不到投屏曲目，也分不清两条流谁在出声。这里一次给全。
+     */
+    private String playbackStatus() throws Exception {
+        JSONObject o = new JSONObject();
+        JSONObject arb = new JSONObject(PlaybackArbiter.get().statusJson());
+        o.put("ok", true);
+        o.put("owner", arb.optString("owner", PlaybackArbiter.NONE));
+        o.put("suspended", arb.optString("suspended", PlaybackArbiter.NONE));
+        o.put("voiceActive", arb.optBoolean("voiceActive", false));
+        o.put("sounding", arb.optBoolean("sounding", false));
+        o.put("music", new JSONObject(MusicPlayer.get().statusJson()));
+        o.put("cast", new JSONObject(DlnaRenderer.playbackJson()));
+        o.put("speech", speech == null ? "unconfigured" : speech.status());
+        return o.toString();
+    }
+
     private String status() throws Exception {
         JSONObject o = new JSONObject();
         Config c = Config.load(ctx);
@@ -1865,6 +1919,7 @@ public class HttpServer {
         try {
             JSONObject rec = Receivers.status(ctx);
             o.put("receivers", rec);
+        o.put("playback", new JSONObject(playbackStatus()));
             JSONObject bb = rec.optJSONObject("bluetooth");
             if (bb != null) o.put("btDiscoverable", bb.optBoolean("discoverable"));
         } catch (Throwable ignored) { }

@@ -48,7 +48,9 @@
 | GET | `/api/v1/player` | 播放器状态 |
 | POST | `/api/v1/player/{play,toggle,pause,stop,next,prev,seek,mode,sleep}` | 播放控制 |
 | GET / POST | `/api/v1/receivers` | 统一接收端开关（DLNA / AirPlay / 蓝牙含可发现）。这是开关，不是推流 |
+| GET | `/api/v1/playback` | 统一播放状态：喇叭仲裁结果（`owner` = `none\|music\|cast\|speech`、`suspended`、`voiceActive`）+ 本机音乐与 DLNA 投屏各自的曲目/进度/错误。`/api/v1/status` 也带 `playback` 片段 |
 | GET / POST | `/api/v1/cast` | 自建 DLNA 开关（`POST {on}`），与 `/api/v1/receivers` 的 `dlna` 同一实现 |
+| POST | `/api/v1/cast/control` | 控制台控制投屏播放 `{action:"play\|pause\|stop"}`；响应是统一播放状态，暂停不关接收端 |
 | POST | `/api/v1/bluetooth` | 开 / 关蓝牙适配器，可带 `{enabled,discoverable}`，走同一套 `Receivers` 实现 |
 | GET / POST | `/api/v1/volume` | 读取 / 设置 STREAM_MUSIC 主音量 |
 | POST | `/api/v1/tts` | 触发一次语音播报（等同首帧播放后返回） |

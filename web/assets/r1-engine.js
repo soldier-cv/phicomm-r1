@@ -105,6 +105,15 @@
       sleepRemainSec: 0,
       error: ''
     },
+
+    // 统一播放仲裁状态 (来自 /api/v1/status.playback)：谁占着喇叭、投屏放到哪了
+    playback: {
+      owner: 'none',
+      suspended: 'none',
+      voiceActive: false,
+      sounding: false,
+      cast: { state: 'NO_MEDIA_PRESENT', uri: '', meta: '', positionMs: 0, durationMs: 0, error: '' }
+    },
     isPlaying: false,
     currentTime: 0,
     loopMode: 'list',
@@ -498,6 +507,43 @@
     }
     if (st.model) state.config.llmModel = st.model;
     if (typeof st.autoSpeak === 'boolean') state.config.autoSpeak = st.autoSpeak;
+    if (st.playback) applyPlayback(st.playback);
+  }
+
+  /** 把仲裁结果折算成页面能直接用的「当前是否在出声 / 当前曲目」。 */
+  function applyPlayback(pb) {
+    state.playback = Object.assign({}, state.playback, pb || {});
+    const owner = state.playback.owner || 'none';
+    const cast = state.playback.cast || {};
+    state.playback.cast = cast;
+    if (owner === 'cast') {
+      state.isPlaying = cast.state === 'PLAYING';
+      if (cast.positionMs) state.currentTime = Math.floor(cast.positionMs / 1000);
+    } else if (owner === 'music') {
+      state.isPlaying = !!state.player.playing;
+    } else {
+      // 播报 / 空闲 / 语音让路：喇叭不属于本机播放器
+      state.isPlaying = false;
+    }
+    paintPlaybackOwner(owner, cast);
+  }
+
+  /** 单一「当前声源」标识：桌面端用原有徽章，移动端用紧凑标签。 */
+  function paintPlaybackOwner(owner, cast) {
+    const labels = {
+      none: '空闲',
+      music: '音箱本机',
+      cast: 'DLNA 投屏',
+      speech: '语音播报'
+    };
+    const label = labels[owner] || '空闲';
+    const d = document.getElementById('homeSourceBadge');
+    if (d) {
+      d.textContent = owner === 'cast' ? 'DLNA 投屏' : label;
+      d.className = 'r1-badge' + (owner === 'none' ? '' : ' r1-badge-primary');
+    }
+    const m = document.getElementById('mPlaybackOwner');
+    if (m) m.textContent = '声源：' + (owner === 'cast' && cast.state === 'PLAYING' ? 'DLNA 投屏中' : label);
   }
 
   let lastErr = '';
@@ -526,6 +572,8 @@
       state.lyricsKey = '';
       state.lyrics = [];
     }
+    // /player 后重新折算一次，避免投屏占着喇叭时被本机播放器的旧状态盖掉
+    applyPlayback(state.playback);
   }
 
   function parseLrc(text) {
@@ -724,6 +772,17 @@
     return t.path || t.url || '';
   }
 
+  /** DLNA 元数据是 DIDL-Lite XML，只取标题；没有就用地址最后一段。 */
+  function castTitle(meta, uri) {
+    const m = String(meta || '').match(/<dc:title>([^<]*)<\/dc:title>/i);
+    if (m && m[1]) {
+      return m[1].replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+    }
+    const u = String(uri || '');
+    const seg = u.substring(u.lastIndexOf('/') + 1);
+    try { return decodeURIComponent(seg) || 'DLNA 投屏'; } catch (e) { return seg || 'DLNA 投屏'; }
+  }
+
   function allTracks() {
     return state.streams.concat(state.speakerTracks, state.songloftTracks);
   }
@@ -748,6 +807,24 @@
     get TRACKS() { return allTracks(); },
     getState: function () { return state; },
     getCurrentTrack: function () {
+      // 投屏占着喇叭时展示手机推过来的曲目，而不是本机播放器的上一首
+      const pb = state.playback || {};
+      if (pb.owner === 'cast') {
+        const c = pb.cast || {};
+        const title = castTitle(c.meta, c.uri);
+        return {
+          id: 'cast',
+          title: title,
+          subTitle: c.state === 'PLAYING' ? '正在播放' : '已暂停',
+          artist: '手机 / 控制点推送',
+          album: c.uri || '',
+          format: 'DLNA',
+          spec: 'UPnP AVTransport',
+          source: 'cast',
+          duration: Math.floor((c.durationMs || 0) / 1000),
+          lyrics: []
+        };
+      }
       const p = state.player;
       if (!p.hasTrack) return IDLE_TRACK;
       const idx = findTrackIdx(p.source);
@@ -1153,11 +1230,32 @@
     },
 
     // ---- 音箱播放器控制 ----
+    /** 喇叭只有一个：投屏中启动本机播放会先停掉投屏，先说清楚。 */
+    warnCastTakeover: function () {
+      const pb = state.playback || {};
+      const c = pb.cast || {};
+      if (pb.owner === 'cast' && c.state === 'PLAYING') {
+        toast('将停止投屏，改为音箱本机播放');
+      }
+    },
+
     togglePlay: function () {
       if (!state.online) {
         toast('未连接音箱：请先点击右上角设置音箱 IP:8686', 'err');
         return;
       }
+      // 投屏占着喇叭时，播放键控制投屏本身；不能拿本机曲库把投屏顶掉却不说明
+      const pb = state.playback || {};
+      if (pb.owner === 'cast') {
+        const action = ((pb.cast || {}).state === 'PLAYING') ? 'pause' : 'play';
+        api('POST', '/api/v1/cast/control', { action: action }).then(function (r) {
+          applyPlayback(r);
+          notify();
+          toast(action === 'pause' ? '已暂停投屏' : '已继续投屏', 'ok');
+        }).catch(function (e) { toast(e.message || '投屏控制失败', 'err'); });
+        return;
+      }
+      R1.warnCastTakeover();
       if (!state.player.hasTrack && allTracks().length === 0) {
         toast('曲库为空：请添加网络音频流，或在「在线搜歌」里选歌播放');
         return;
@@ -1182,6 +1280,7 @@
         toast('未连接音箱，无法在音箱端播放《' + t.title + '》', 'err');
         return;
       }
+      R1.warnCastTakeover();
       if (t.source === 'songloft' && t.songId) {
         // 自建曲库要经 /music/play 取带令牌的直链，不能把曲目当本地路径发给播放器。
         api('POST', '/api/v1/music/play',
@@ -1747,6 +1846,7 @@
       toast('未连接音箱，无法切歌', 'err');
       return;
     }
+    R1.warnCastTakeover();
     const local = state.speakerTracks.length > 0 && state.player.source.charAt(0) === '/';
     if (local) {
       api('POST', '/api/v1/player/' + (delta > 0 ? 'next' : 'prev'))

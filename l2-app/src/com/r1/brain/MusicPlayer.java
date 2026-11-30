@@ -55,24 +55,16 @@ public class MusicPlayer {
     private volatile boolean closed = false;
     /** 状态版本号：每次「命令已执行 / 异步状态变化」自增，供 HTTP 层等待一次操作落地。 */
     private volatile int stateVersion = 0;
-    /**
-     * 这首歌是不是被「唤醒让路」暂停的。
-     *
-     * <p>唤醒时必须先停音乐（播放中麦克风拿到的是数字静音），但这一轮结束后要接着放，
-     * 否则问一句「几点了」音乐就再也不响了。任何显式的播放控制（暂停/停止/切歌/点歌/续播）
-     * 都会清掉它——那时用户已经表达了意图，不该再自作主张恢复。
-     */
-    private volatile boolean voicePaused = false;
 
     private final Runnable sleepStop = new Runnable() {
         @Override
         public void run() {
             sleepDeadline = 0;
-            voicePaused = false;
             releaseOnMain();
             source = "";
             title = "";
             stateVersion++;
+            PlaybackArbiter.get().onUserPause(PlaybackArbiter.MUSIC);
             Log.i(TAG, "MusicPlayer: 睡眠定时到点，已自动停止播放");
         }
     };
@@ -180,7 +172,8 @@ public class MusicPlayer {
             Log.w(TAG, "MusicPlayer: 拒绝无效播放源 " + src);
             return;
         }
-        voicePaused = false;
+        // 显式抢占喇叭：投屏/播报一律让位，且语音轮结束不会再把它们恢复出来
+        PlaybackArbiter.get().takeover(PlaybackArbiter.MUSIC, "本机播放");
         main.post(new Runnable() {
             @Override
             public void run() {
@@ -192,7 +185,6 @@ public class MusicPlayer {
 
     /** 无曲目（或播放器已失效）时从头播放；正在播放时暂停，暂停时继续。 */
     public String toggle() {
-        voicePaused = false;
         if (source.length() == 0 || mp == null || !prepared) {
             List<File> list = scan();
             if (list.isEmpty()) return "曲库为空，请先把音乐放到音箱 /sdcard/Music 目录。";
@@ -211,7 +203,13 @@ public class MusicPlayer {
             public void run() {
                 if (mp == null || !prepared) { stateVersion++; return; }
                 try {
-                    if (wasPlaying) mp.pause(); else mp.start();
+                    if (wasPlaying) {
+                        mp.pause();
+                        PlaybackArbiter.get().onUserPause(PlaybackArbiter.MUSIC);
+                    } else {
+                        PlaybackArbiter.get().takeover(PlaybackArbiter.MUSIC, "继续播放");
+                        mp.start();
+                    }
                 } catch (Throwable t) {
                     error = String.valueOf(t);
                     Log.w(TAG, "MusicPlayer toggle: " + error);
@@ -222,8 +220,14 @@ public class MusicPlayer {
         return wasPlaying ? "已暂停播放。" : "继续播放《" + title + "》。";
     }
 
+    /** 用户显式暂停：清掉恢复登记，语音轮结束不会自作主张续播。 */
     public void pause() {
-        voicePaused = false;
+        PlaybackArbiter.get().onUserPause(PlaybackArbiter.MUSIC);
+        pauseInternal();
+    }
+
+    /** 仲裁器临时让路用：只暂停出声，不动仲裁状态。 */
+    public void pauseInternal() {
         main.post(new Runnable() {
             @Override
             public void run() {
@@ -237,42 +241,8 @@ public class MusicPlayer {
         });
     }
 
-    /**
-     * 唤醒让路：正在放就暂停，并记下「是语音让路停的」，这一轮结束后由 {@link #resumeAfterVoice()} 接着放。
-     *
-     * @return true 表示这次确实暂停了一首正在播放的歌
-     *
-     * @author xudong.hua,claude
-     * @since 2026-11-05 19:40 星期四
-     */
-    public boolean pauseForVoice() {
-        if (!isPlaying()) return false;
-        voicePaused = true;
-        main.post(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    if (mp != null && prepared && mp.isPlaying()) mp.pause();
-                } catch (Throwable t) {
-                    Log.w(TAG, "MusicPlayer pauseForVoice: " + t);
-                }
-                stateVersion++;
-            }
-        });
-        return true;
-    }
-
-    /**
-     * 一轮语音结束：如果音乐是被唤醒让路停的、期间也没有别的播放控制，就接着放。
-     *
-     * @return true 表示已恢复播放
-     *
-     * @author xudong.hua,claude
-     * @since 2026-11-05 19:40 星期四
-     */
-    public boolean resumeAfterVoice() {
-        if (!voicePaused) return false;
-        voicePaused = false;
+    /** 仲裁器恢复用：有曲目就接着放，不再抢占（恢复的是原来的声源）。 */
+    public boolean resume() {
         if (!hasTrack()) return false;
         main.post(new Runnable() {
             @Override
@@ -280,7 +250,7 @@ public class MusicPlayer {
                 try {
                     if (mp != null && prepared && !mp.isPlaying()) mp.start();
                 } catch (Throwable t) {
-                    Log.w(TAG, "MusicPlayer resumeAfterVoice: " + t);
+                    Log.w(TAG, "MusicPlayer resume: " + t);
                 }
                 stateVersion++;
             }
@@ -288,18 +258,13 @@ public class MusicPlayer {
         return true;
     }
 
-    /**
-     * 当前是不是「被唤醒让路暂停、等着恢复」的状态（「暂停」意图要认它）。
-     *
-     * @author xudong.hua,claude
-     * @since 2026-11-05 19:40 星期四
-     */
+    /** 当前是不是「被临时挂起、等着恢复」的状态（「暂停」意图要认它）。 */
     public boolean isVoicePaused() {
-        return voicePaused && hasTrack();
+        return PlaybackArbiter.get().isSuspended(PlaybackArbiter.MUSIC) && hasTrack();
     }
 
     public void stop() {
-        voicePaused = false;
+        PlaybackArbiter.get().onUserPause(PlaybackArbiter.MUSIC);
         main.post(new Runnable() {
             @Override
             public void run() {
@@ -427,6 +392,7 @@ public class MusicPlayer {
     /** 服务销毁时释放播放器与线程池。 */
     public void shutdown() {
         closed = true;
+        PlaybackArbiter.get().onUserPause(PlaybackArbiter.MUSIC);
         main.removeCallbacks(sleepStop);
         main.post(new Runnable() {
             @Override
@@ -489,6 +455,7 @@ public class MusicPlayer {
                         source = "";
                         title = "";
                         stateVersion++;
+                        PlaybackArbiter.get().onUserPause(PlaybackArbiter.MUSIC);
                         return;
                     }
                     // 扫盘/选下一首放到 io 线程，避免在 MediaPlayer 回调里做文件 IO 卡住主线程
@@ -503,6 +470,7 @@ public class MusicPlayer {
                                         source = "";
                                         title = "";
                                         stateVersion++;
+                                        PlaybackArbiter.get().onUserPause(PlaybackArbiter.MUSIC);
                                     }
                                 });
                             }

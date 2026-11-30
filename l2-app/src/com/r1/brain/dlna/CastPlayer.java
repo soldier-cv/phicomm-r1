@@ -5,12 +5,16 @@ import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.util.Log;
 
+import com.r1.brain.PlaybackArbiter;
+
+import org.json.JSONObject;
+
 /**
  * 投屏用的播放器：一个 MediaPlayer，由 AVTransport / RenderingControl 动作驱动。
  *
  * <p>移植自 MIT 许可的 mokso/uvp-dlna-renderer。和原版的两点差别：
  * <ul>
- *   <li>开始播放前先让本机的音乐播放器让路（同一个喇叭，两条流一起出声只会互相打架）；</li>
+ *   <li>开始播放前先经 {@link PlaybackArbiter} 抢占喇叭（同一个喇叭，两条流一起出声只会互相打架）；</li>
  *   <li>音量为 0 时不再调 {@code setStreamMute}（这台机器上它会把媒体音量栈压坏，
  *       原版注释里也提到了 4.4 的同一个坑）。</li>
  * </ul>
@@ -22,18 +26,6 @@ public final class CastPlayer implements MediaPlayer.OnPreparedListener, MediaPl
         MediaPlayer.OnErrorListener, AudioManager.OnAudioFocusChangeListener {
 
     private static final String TAG = "R1BRAIN-DLNA";
-
-    /** 投屏要出声之前，先让本机的音乐停下。 */
-    public interface MusicYielder {
-        void yieldForCast();
-    }
-
-    private static volatile MusicYielder yielder;
-
-    /** 由 MainService 注入：投屏开始放之前调用，停掉本地音乐。 */
-    public static void setMusicYielder(MusicYielder y) {
-        yielder = y;
-    }
 
     static final class Snapshot {
         String state;
@@ -64,8 +56,6 @@ public final class CastPlayer implements MediaPlayer.OnPreparedListener, MediaPl
     private long durationMs;
     /** 最近一次失败原因（给 /api/v1/cast 与日志用；成功播放后清空）。 */
     private String lastError = "";
-    /** 这一轮是被唤醒让路停的，结束后由 resumeAfterVoice 接着放。 */
-    private boolean voicePaused;
 
     CastPlayer(Context ctx, Runnable onChange) {
         this.audio = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
@@ -83,8 +73,27 @@ public final class CastPlayer implements MediaPlayer.OnPreparedListener, MediaPl
         return s;
     }
 
+    /** 给统一播放状态接口用：手机推了什么、放到哪了、最近一次错误。 */
+    synchronized String playbackJson() {
+        JSONObject o = new JSONObject();
+        try {
+            Snapshot s = snapshot();
+            o.put("state", s.state);
+            o.put("uri", s.uri);
+            o.put("meta", s.meta);
+            o.put("nextUri", s.nextUri);
+            o.put("durationMs", s.durationMs);
+            o.put("positionMs", s.positionMs);
+            o.put("volume", volume());
+            o.put("muted", muted());
+            o.put("error", lastError);
+        } catch (Throwable t) {
+            Log.w(TAG, "投屏状态序列化失败: " + t);
+        }
+        return o.toString();
+    }
+
     synchronized void setUri(String newUri, String newMeta) {
-        voicePaused = false;
         release();
         uri = newUri == null ? "" : newUri;
         meta = newMeta == null ? "" : newMeta;
@@ -98,19 +107,28 @@ public final class CastPlayer implements MediaPlayer.OnPreparedListener, MediaPl
         onChange.run();
     }
 
+    /** AVTransport Play：手机端显式发起，抢占喇叭。 */
     synchronized void play() {
         if (uri.isEmpty()) return;
+        PlaybackArbiter.get().takeover(PlaybackArbiter.CAST, "投屏播放");
         playWhenReady = true;
         if (mp == null) open();
         if (prepared) {
-            start();
+            startNow();
         } else {
             state = "TRANSITIONING";
         }
         onChange.run();
     }
 
+    /** 手机端显式暂停。 */
     synchronized void pause() {
+        pauseInternal();
+        PlaybackArbiter.get().onUserPause(PlaybackArbiter.CAST);
+    }
+
+    /** 仲裁器临时让路用：只暂停出声，不动仲裁状态。 */
+    synchronized void pauseInternal() {
         playWhenReady = false;
         if (prepared && mp != null && mp.isPlaying()) {
             mp.pause();
@@ -119,11 +137,22 @@ public final class CastPlayer implements MediaPlayer.OnPreparedListener, MediaPl
         }
     }
 
+    /** 仲裁器恢复用：接着放，不再抢占（恢复的是原来的声源）。 */
+    synchronized boolean resume() {
+        if (mp == null || !prepared) return false;
+        if (!mp.isPlaying()) {
+            startNow();
+            return true;
+        }
+        return false;
+    }
+
+    /** AVTransport Stop：显式停止，不再恢复。 */
     synchronized void stop() {
-        voicePaused = false;
         release();
         state = uri.isEmpty() ? "NO_MEDIA_PRESENT" : "STOPPED";
         onChange.run();
+        PlaybackArbiter.get().onUserPause(PlaybackArbiter.CAST);
     }
 
     synchronized void seek(long ms) {
@@ -168,51 +197,9 @@ public final class CastPlayer implements MediaPlayer.OnPreparedListener, MediaPl
     }
 
 
-    /**
-     * 唤醒让路：正在投屏播放就暂停，并记下「是语音让路停的」。
-     *
-     * @return true 表示这次确实暂停了正在播放的投屏
-     */
-    synchronized boolean pauseForVoice() {
-        if (mp == null || !prepared) return false;
-        try {
-            if (!mp.isPlaying()) return false;
-            voicePaused = true;
-            playWhenReady = false;
-            mp.pause();
-            state = "PAUSED_PLAYBACK";
-            onChange.run();
-            return true;
-        } catch (Throwable t) {
-            Log.w(TAG, "CastPlayer pauseForVoice: " + t);
-            return false;
-        }
-    }
-
-    /**
-     * 一轮语音结束：如果投屏是被唤醒让路停的、期间也没有别的播放控制，就接着放。
-     *
-     * @return true 表示已恢复播放
-     */
-    synchronized boolean resumeAfterVoice() {
-        if (!voicePaused) return false;
-        voicePaused = false;
-        if (mp == null || !prepared) return false;
-        try {
-            if (!mp.isPlaying()) {
-                start();
-                onChange.run();
-                return true;
-            }
-        } catch (Throwable t) {
-            Log.w(TAG, "CastPlayer resumeAfterVoice: " + t);
-        }
-        return false;
-    }
-
     /** 彻底收摊（关闭投屏时调用）。 */
     synchronized void shutdown() {
-        voicePaused = false;
+        PlaybackArbiter.get().onUserPause(PlaybackArbiter.CAST);
         release();
         if (muted) {
             try {
@@ -244,18 +231,10 @@ public final class CastPlayer implements MediaPlayer.OnPreparedListener, MediaPl
         }
     }
 
-    private void start() {
+    private void startNow() {
         try {
             audio.requestAudioFocus(this, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
         } catch (Throwable ignored) {
-        }
-        MusicYielder y = yielder;
-        if (y != null) {
-            try {
-                y.yieldForCast();
-            } catch (Throwable t) {
-                Log.w(TAG, "让路失败: " + t);
-            }
         }
         mp.start();
         lastError = "";
@@ -288,7 +267,7 @@ public final class CastPlayer implements MediaPlayer.OnPreparedListener, MediaPl
         if (p != mp) return;
         prepared = true;
         durationMs = Math.max(0, p.getDuration());
-        if (playWhenReady) start();
+        if (playWhenReady) startNow();
         onChange.run();
     }
 
@@ -306,6 +285,7 @@ public final class CastPlayer implements MediaPlayer.OnPreparedListener, MediaPl
         }
         state = "STOPPED";
         onChange.run();
+        PlaybackArbiter.get().onUserPause(PlaybackArbiter.CAST);
     }
 
     @Override
@@ -316,6 +296,7 @@ public final class CastPlayer implements MediaPlayer.OnPreparedListener, MediaPl
         release();
         state = "STOPPED";
         onChange.run();
+        PlaybackArbiter.get().onUserPause(PlaybackArbiter.CAST);
         return true;
     }
 

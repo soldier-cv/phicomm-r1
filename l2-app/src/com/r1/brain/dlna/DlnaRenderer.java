@@ -174,16 +174,41 @@ public final class DlnaRenderer {
         running = false;
     }
 
-    /** 唤醒让路：暂停正在播放的投屏（没有在放则返回 false）。 */
-    public static boolean pauseForVoice() {
+    /** 控制台显式继续投屏（曲目还在，重新抢占喇叭）。 */
+    public static void play() {
         CastPlayer p = player;
-        return p != null && p.pauseForVoice();
+        if (p != null) p.play();
     }
 
-    /** 一轮语音结束：恢复被唤醒让路停的投屏。 */
-    public static boolean resumeAfterVoice() {
+    /** 控制台显式暂停投屏（接收端继续开着，手机仍可重新 Play）。 */
+    public static void pauseExplicit() {
         CastPlayer p = player;
-        return p != null && p.resumeAfterVoice();
+        if (p != null) p.pause();
+    }
+
+    /** 仲裁器临时让路：暂停投屏出声，接收端继续开着。 */
+    public static void pause() {
+        CastPlayer p = player;
+        if (p != null) p.pauseInternal();
+    }
+
+    /** 仲裁器恢复：接着放被临时挂起的投屏。 */
+    public static boolean resume() {
+        CastPlayer p = player;
+        return p != null && p.resume();
+    }
+
+    /** 被别的声源显式抢占：停掉投屏播放，但不关 SSDP/HTTP 接收端。 */
+    public static void stopPlayback() {
+        CastPlayer p = player;
+        if (p != null) p.stop();
+    }
+
+    /** 统一播放状态接口用的投屏片段。 */
+    public static String playbackJson() {
+        CastPlayer p = player;
+        if (p != null) return p.playbackJson();
+        return "{\"state\":\"NO_MEDIA_PRESENT\",\"uri\":\"\",\"meta\":\"\",\"error\":\"\"}";
     }
 
     /** 现在有没有在对外广播。 */
