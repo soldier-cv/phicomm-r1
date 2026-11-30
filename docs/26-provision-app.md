@@ -73,11 +73,20 @@
 
 ## 4. v1 实现范围
 
-- 单 Activity，黑金主题，取代项目现有 `blackgold.css` 色板。
-- 流程：① 扫描并连接音箱热点 → ② 读取 `/api/wifilist` → ③ 选 WiFi 填密码 → ④ POST `/api/configwifi` → ⑤ `/api/quit`。
+- 单 Activity + `ViewFlipper` 六屏向导，黑金主题，取代项目现有 `blackgold.css` 色板。
+- 屏序：0 欢迎 → 1 按键引导 → 2 扫描连接热点 → 3 选 WiFi+密码 → 4 进度/结果 → 5 高级设置。
+  - 一屏只做一件事，做完自动推进；普通用户全程看不到协议细节。
+  - 端口 `8989` 收进「高级设置」，默认自动探测/默认 8989。
+  - 自动扫描 phicomm 热点并自动选中，扫描进度条与结果转圈均为金色（`progress_gold.xml` / `spinner_gold.xml`）。
+- 底层协议：扫描连接 AP → 读 `/api/wifilist` → 选 WiFi 填密码 → POST `/api/configwifi` → `/api/quit`。
 - 兼容 Android 5.1（API 22）至现代 Android：API < 29 用 `WifiManager.addNetwork/enableNetwork`，API ≥ 29 用 `WifiNetworkSpecifier`。
 - 目标 SDK 28，避免 Android 12+ 的 `BLUETOOTH_SCAN/CONNECT` 与 `exported` 约束；HTTP 明文通过 `usesCleartextTraffic` 放行。
 - 不引入任何第三方库（OkHttp/Gson 等），只用 `HttpURLConnection` + `org.json`。
+
+### 为什么改成向导式（2026-11-30）
+
+v1 最初把所有 API 调试步骤（端口输入框、空列表框、日志式状态条）平铺在一屏，本质上是内部调试面板，不是面向用户的 App。
+重构为单步向导：首屏只有品牌 + 一个主按钮；按键引导用文字+图示；扫描自动完成；端口藏进设置。均在模拟器真机截图验证。
 
 ## 5. UI 规范（与 web 黑金对齐）
 

@@ -27,7 +27,9 @@ import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ListView;
+import android.widget.ProgressBar;
 import android.widget.TextView;
+import android.widget.ViewFlipper;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -38,19 +40,32 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 
+/**
+ * 向导式配网：一屏只做一件事，做完自动推进。
+ * 屏序：0 欢迎 | 1 按键引导 | 2 扫描连接热点 | 3 选 WiFi+密码 | 4 进度/结果 | 5 高级设置
+ */
 public class MainActivity extends Activity implements View.OnClickListener {
 
+    // 屏幕索引
+    private static final int S_WELCOME = 0, S_GUIDE = 1, S_SCAN = 2,
+            S_WIFI = 3, S_RESULT = 4, S_SETTINGS = 5;
+
+    private ViewFlipper flipper;
     private WifiManager wifi;
     private ConnectivityManager connectivity;
+
     private ListView apList;
     private ListView wifiList;
     private ArrayAdapter<String> apAdapter;
     private ArrayAdapter<String> wifiAdapter;
     private final List<ScanResult> apResults = new ArrayList<>();
     private final List<WifiItem> wifiItems = new ArrayList<>();
+
     private EditText edtPort;
     private EditText edtPassword;
-    private TextView status;
+    private TextView scanStatus, resultTitle, resultDetail;
+    private ProgressBar scanProgress, resultProgress;
+
     private BroadcastReceiver scanReceiver;
     private int selectedAp = -1;
     private int selectedWifi = -1;
@@ -61,6 +76,7 @@ public class MainActivity extends Activity implements View.OnClickListener {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
+        flipper = (ViewFlipper) findViewById(R.id.flipper);
         wifi = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
         connectivity = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
 
@@ -68,7 +84,11 @@ public class MainActivity extends Activity implements View.OnClickListener {
         wifiList = (ListView) findViewById(R.id.wifiList);
         edtPort = (EditText) findViewById(R.id.edtPort);
         edtPassword = (EditText) findViewById(R.id.edtPassword);
-        status = (TextView) findViewById(R.id.status);
+        scanStatus = (TextView) findViewById(R.id.scanStatus);
+        resultTitle = (TextView) findViewById(R.id.resultTitle);
+        resultDetail = (TextView) findViewById(R.id.resultDetail);
+        scanProgress = (ProgressBar) findViewById(R.id.scanProgress);
+        resultProgress = (ProgressBar) findViewById(R.id.resultProgress);
 
         apAdapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, new ArrayList<String>());
         wifiAdapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, new ArrayList<String>());
@@ -78,21 +98,26 @@ public class MainActivity extends Activity implements View.OnClickListener {
         apList.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             public void onItemClick(AdapterView<?> p, View v, int pos, long id) {
                 selectedAp = pos;
-                log("已选音箱热点: " + apResults.get(pos).SSID, true);
+                connectAp(pos);
             }
         });
         wifiList.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             public void onItemClick(AdapterView<?> p, View v, int pos, long id) {
                 selectedWifi = pos;
-                log("已选 WiFi: " + wifiItems.get(pos).ssid, true);
+                for (int i = 0; i < wifiItems.size(); i++) {
+                    TextView tv = (TextView) wifiList.getChildAt(i);
+                    if (tv != null) tv.setTextColor(getResources().getColor(
+                            i == pos ? R.color.r1_primary : R.color.r1_fg));
+                }
             }
         });
 
-        findViewById(R.id.btnScanAp).setOnClickListener(this);
-        findViewById(R.id.btnConnectAp).setOnClickListener(this);
-        findViewById(R.id.btnFetchWifi).setOnClickListener(this);
-        findViewById(R.id.btnConfig).setOnClickListener(this);
-        findViewById(R.id.btnQuit).setOnClickListener(this);
+        int[] ids = {
+                R.id.btnStart, R.id.btnSettings, R.id.btnGuideNext, R.id.btnGuideBack,
+                R.id.btnScanRetry, R.id.btnScanNext, R.id.btnConfig, R.id.btnWifiBack,
+                R.id.btnResultDone, R.id.btnSettingsBack
+        };
+        for (int id : ids) findViewById(id).setOnClickListener(this);
 
         requestPermissions();
     }
@@ -108,10 +133,8 @@ public class MainActivity extends Activity implements View.OnClickListener {
         }
     }
 
-    private void log(String msg, boolean ok) {
-        int color = ok ? R.color.r1_success : R.color.r1_warn;
-        status.setTextColor(getResources().getColor(color));
-        status.setText(msg);
+    private void show(int screen) {
+        flipper.setDisplayedChild(screen);
     }
 
     private int port() {
@@ -129,39 +152,63 @@ public class MainActivity extends Activity implements View.OnClickListener {
 
     public void onClick(View v) {
         switch (v.getId()) {
-            case R.id.btnScanAp:
+            case R.id.btnStart:
+                show(S_GUIDE);
+                break;
+            case R.id.btnSettings:
+                show(S_SETTINGS);
+                break;
+            case R.id.btnGuideNext:
+                show(S_SCAN);
                 scanAp();
                 break;
-            case R.id.btnConnectAp:
-                connectSelectedAp();
+            case R.id.btnGuideBack:
+                show(S_WELCOME);
                 break;
-            case R.id.btnFetchWifi:
-                fetchWifiList();
+            case R.id.btnScanRetry:
+                scanAp();
+                break;
+            case R.id.btnScanNext:
+                if (gateway == null) {
+                    scanStatus.setText("请先选中并连接音箱热点");
+                    scanStatus.setTextColor(getResources().getColor(R.color.r1_warn));
+                } else {
+                    show(S_WIFI);
+                    fetchWifiList();
+                }
                 break;
             case R.id.btnConfig:
                 submitConfig();
                 break;
-            case R.id.btnQuit:
-                quitConfigMode();
+            case R.id.btnWifiBack:
+                show(S_SCAN);
+                break;
+            case R.id.btnResultDone:
+                show(S_WELCOME);
+                break;
+            case R.id.btnSettingsBack:
+                show(S_WELCOME);
                 break;
             default:
                 break;
         }
     }
 
-    // ---------- 步骤 1：扫描并连接音箱热点 ----------
+    // ---------- 扫描并连接音箱热点 ----------
 
     private void scanAp() {
         try {
             if (!wifi.isWifiEnabled()) {
                 if (Build.VERSION.SDK_INT >= 29) {
-                    log("请到系统设置打开 WiFi 后再扫描", false);
+                    scanStatus.setText("请先到系统设置打开 WiFi");
+                    scanStatus.setTextColor(getResources().getColor(R.color.r1_warn));
                     return;
                 }
                 wifi.setWifiEnabled(true);
             }
         } catch (SecurityException e) {
-            log("无法打开 WiFi，请到系统设置手动开启", false);
+            scanStatus.setText("无法打开 WiFi，请到系统设置手动开启");
+            scanStatus.setTextColor(getResources().getColor(R.color.r1_warn));
             return;
         }
 
@@ -188,21 +235,33 @@ public class MainActivity extends Activity implements View.OnClickListener {
                         apAdapter.add((r.SSID.toLowerCase().contains("phicomm") ? "★ " : "  ") + r.SSID);
                     }
                     apAdapter.notifyDataSetChanged();
-                    log("扫描到 " + apResults.size() + " 个热点（★ 为疑似音箱）", true);
+                    scanProgress.setVisibility(View.GONE);
+
+                    // 自动选中第一个疑似音箱热点
+                    for (int k = 0; k < apResults.size(); k++) {
+                        if (apResults.get(k).SSID.toLowerCase().contains("phicomm")) {
+                            selectedAp = k;
+                            scanStatus.setText("已找到音箱热点：" + apResults.get(k).SSID + "，正在连接…");
+                            scanStatus.setTextColor(getResources().getColor(R.color.r1_primary));
+                            connectAp(k);
+                            return;
+                        }
+                    }
+                    scanStatus.setText("未发现 phicomm 热点，请确认音箱已进入配网模式");
+                    scanStatus.setTextColor(getResources().getColor(R.color.r1_warn));
                 }
             };
             registerReceiver(scanReceiver, new IntentFilter(WifiManager.SCAN_RESULTS_AVAILABLE_ACTION));
         }
-        log("正在扫描热点…", true);
+        scanStatus.setText("正在搜索音箱热点…");
+        scanStatus.setTextColor(getResources().getColor(R.color.r1_fg_muted));
+        scanProgress.setVisibility(View.VISIBLE);
         wifi.startScan();
     }
 
-    private void connectSelectedAp() {
-        if (selectedAp < 0 || selectedAp >= apResults.size()) {
-            log("请先在列表里选中音箱热点", false);
-            return;
-        }
-        final String ssid = apResults.get(selectedAp).SSID;
+    private void connectAp(int pos) {
+        if (pos < 0 || pos >= apResults.size()) return;
+        final String ssid = apResults.get(pos).SSID;
         if (Build.VERSION.SDK_INT >= 29) {
             WifiNetworkSpecifier spec = new WifiNetworkSpecifier.Builder().setSsid(ssid).build();
             NetworkRequest req = new NetworkRequest.Builder()
@@ -215,7 +274,9 @@ public class MainActivity extends Activity implements View.OnClickListener {
                     gateway = gatewayOf(network);
                     runOnUiThread(new Runnable() {
                         public void run() {
-                            log("已连接 " + ssid + "，网关 " + gateway, true);
+                            scanStatus.setText("已连接 " + ssid + "，可以下一步了");
+                            scanStatus.setTextColor(getResources().getColor(R.color.r1_success));
+                            scanProgress.setVisibility(View.GONE);
                         }
                     });
                 }
@@ -223,12 +284,14 @@ public class MainActivity extends Activity implements View.OnClickListener {
                 public void onUnavailable() {
                     runOnUiThread(new Runnable() {
                         public void run() {
-                            log("连接热点失败：" + ssid, false);
+                            scanStatus.setText("连接失败，请在系统弹窗中确认或重试");
+                            scanStatus.setTextColor(getResources().getColor(R.color.r1_warn));
                         }
                     });
                 }
             });
-            log("正在连接 " + ssid + "，请在系统弹窗中确认…", true);
+            scanStatus.setText("正在连接 " + ssid + "，请在弹窗中确认…");
+            scanStatus.setTextColor(getResources().getColor(R.color.r1_primary));
         } else {
             WifiConfiguration cfg = new WifiConfiguration();
             cfg.SSID = "\"" + ssid + "\"";
@@ -236,11 +299,12 @@ public class MainActivity extends Activity implements View.OnClickListener {
             int id = wifi.addNetwork(cfg);
             wifi.disableNetwork(id);
             wifi.enableNetwork(id, true);
-            log("正在连接 " + ssid + "…", true);
             new Handler().postDelayed(new Runnable() {
                 public void run() {
                     gateway = intToIp(wifi.getDhcpInfo().gateway);
-                    log("已连接 " + ssid + "，网关 " + gateway, true);
+                    scanStatus.setText("已连接 " + ssid + "，可以下一步了");
+                    scanStatus.setTextColor(getResources().getColor(R.color.r1_success));
+                    scanProgress.setVisibility(View.GONE);
                 }
             }, 2000);
         }
@@ -262,14 +326,10 @@ public class MainActivity extends Activity implements View.OnClickListener {
         return (v & 0xff) + "." + ((v >> 8) & 0xff) + "." + ((v >> 16) & 0xff) + "." + ((v >> 24) & 0xff);
     }
 
-    // ---------- 步骤 2：读取音箱返回的 WiFi 列表 ----------
+    // ---------- 读取音箱返回的 WiFi 列表 ----------
 
     private void fetchWifiList() {
-        if (gateway == null) {
-            log("请先连接音箱热点", false);
-            return;
-        }
-        log("正在读取 WiFi 列表…", true);
+        if (gateway == null) return;
         new Thread(new Runnable() {
             public void run() {
                 try {
@@ -285,15 +345,18 @@ public class MainActivity extends Activity implements View.OnClickListener {
                             wifiItems.clear();
                             wifiItems.addAll(parsed);
                             wifiAdapter.clear();
-                            for (WifiItem w : wifiItems) wifiAdapter.add("  " + w.ssid + "  [" + w.secure + "]");
+                            for (WifiItem w : wifiItems) {
+                                wifiAdapter.add("  " + w.ssid + "  [" + w.secure + "]");
+                            }
                             wifiAdapter.notifyDataSetChanged();
-                            log("读取到 " + wifiItems.size() + " 个 WiFi，请选择并输入密码", true);
                         }
                     });
                 } catch (final Exception e) {
                     runOnUiThread(new Runnable() {
                         public void run() {
-                            log("读取失败：" + e.getMessage(), false);
+                            resultTitle.setText("读取 WiFi 列表失败");
+                            resultDetail.setText(e.getMessage());
+                            show(S_RESULT);
                         }
                     });
                 }
@@ -317,7 +380,7 @@ public class MainActivity extends Activity implements View.OnClickListener {
                     break;
                 }
             }
-            if (arr == null) throw new Exception("无法识别的列表格式: " + t);
+            if (arr == null) throw new Exception("无法识别的列表格式");
         }
         for (int i = 0; i < arr.length(); i++) {
             JSONObject x = arr.getJSONObject(i);
@@ -334,7 +397,6 @@ public class MainActivity extends Activity implements View.OnClickListener {
             try {
                 if (o.has(k) && !o.isNull(k)) return String.valueOf(o.get(k));
             } catch (Exception ignored) {
-                // 字段类型不符合预期时跳过
             }
         }
         return null;
@@ -348,21 +410,30 @@ public class MainActivity extends Activity implements View.OnClickListener {
         return "INSECURE";
     }
 
-    // ---------- 步骤 3：提交配网 ----------
+    // ---------- 提交配网 ----------
 
     private void submitConfig() {
         if (selectedWifi < 0 || selectedWifi >= wifiItems.size()) {
-            log("请先选择要连接的 WiFi", false);
+            resultTitle.setText("请先选择一个 WiFi");
+            resultDetail.setText("点击列表中的 WiFi 名称即可选中");
+            show(S_RESULT);
             return;
         }
         if (gateway == null) {
-            log("请先连接音箱热点", false);
+            resultTitle.setText("尚未连接音箱");
+            resultDetail.setText("请返回上一步重新连接音箱热点");
+            show(S_RESULT);
             return;
         }
+
         final WifiItem item = wifiItems.get(selectedWifi);
         final String password = edtPassword.getText().toString();
-        final String secure = item.secure;
-        log("正在提交配网：" + item.ssid, true);
+
+        show(S_RESULT);
+        resultTitle.setText("正在配置音箱…");
+        resultDetail.setText("正在把 " + item.ssid + " 的密码发送给音箱");
+        resultTitle.setTextColor(getResources().getColor(R.color.r1_primary));
+        resultProgress.setVisibility(View.VISIBLE);
 
         new Thread(new Runnable() {
             public void run() {
@@ -370,45 +441,30 @@ public class MainActivity extends Activity implements View.OnClickListener {
                     JSONObject j = new JSONObject();
                     j.put("ssid", item.ssid);
                     j.put("password", password);
-                    j.put("secure", secure);
+                    j.put("secure", item.secure);
                     j.put("pwd", "");
                     j.put("pwd_v2", "");
                     j.put("mac", "");
-                    final String resp = client().postJson("/api/configwifi", j.toString());
+                    client().postJson("/api/configwifi", j.toString());
+                    try {
+                        client().get("/api/quit");
+                    } catch (Exception ignored) {
+                    }
                     runOnUiThread(new Runnable() {
                         public void run() {
-                            log("配网已提交，音箱正在连接 " + item.ssid + "：" + resp, true);
+                            resultProgress.setVisibility(View.GONE);
+                            resultTitle.setText("配网成功");
+                            resultTitle.setTextColor(getResources().getColor(R.color.r1_success));
+                            resultDetail.setText("音箱正在连接 " + item.ssid + "\n请等待语音提示后即可正常说话");
                         }
                     });
                 } catch (final Exception e) {
                     runOnUiThread(new Runnable() {
                         public void run() {
-                            log("配网失败：" + e.getMessage(), false);
-                        }
-                    });
-                }
-            }
-        }).start();
-    }
-
-    private void quitConfigMode() {
-        if (gateway == null) {
-            log("未连接音箱热点", false);
-            return;
-        }
-        new Thread(new Runnable() {
-            public void run() {
-                try {
-                    final String r = client().get("/api/quit");
-                    runOnUiThread(new Runnable() {
-                        public void run() {
-                            log("已退出配网模式：" + r, true);
-                        }
-                    });
-                } catch (final Exception e) {
-                    runOnUiThread(new Runnable() {
-                        public void run() {
-                            log("退出失败：" + e.getMessage(), false);
+                            resultProgress.setVisibility(View.GONE);
+                            resultTitle.setText("配网失败");
+                            resultTitle.setTextColor(getResources().getColor(R.color.r1_danger));
+                            resultDetail.setText(e.getMessage() + "\n请确认密码正确并重试");
                         }
                     });
                 }
