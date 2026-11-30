@@ -4,9 +4,9 @@ name: Provision App Release
 #   推 tag v*          → 构建 APK、发 GitHub Release、生成 latest.json（客户端据此检查更新）
 #   workflow_dispatch  → 只构建 APK 作为 artifact（不发布，方便先验证）
 #
-# 签名一致性是自动升级的命门：CI 必须用与本地/上一版同一把 keystore，
+# 签名一致性是自动升级的命门：CI 必须用与本地/上一版同一把 签名密钥，
 # 否则已安装用户覆盖安装会 INSTALL_FAILED_UPDATE_INCOMPATIBLE。
-# 因此没配 keystore Secret 时**直接失败**，绝不回退临时 debug 签名。
+# 因此没配 签名密钥 Secret 时**直接失败**，绝不回退临时 debug 签名。
 
 on:
   push:
@@ -77,25 +77,25 @@ jobs:
           Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$ver"
           Write-Host "version=$ver"
 
-      # 恢复正式 keystore（缺 Secret 直接失败）
-      - name: Materialize release keystore
+      # 恢复正式 签名密钥（缺 Secret 直接失败）
+      - name: Materialize release 签名密钥
         if: ${{ github.ref_type == 'tag' }}
         shell: pwsh
         env:
-          KS_B64: ${{ secrets.PROVISION_KEYSTORE_B64 }}
-          KS_PASS: ${{ secrets.PROVISION_KEYSTORE_PASSWORD }}
+          KS_B64: ${{ secrets.R1_SIGN }}
+          KS_PASS: ${{ secrets.PROVISION_签名密钥_PASSWORD }}
           KEY_ALIAS: ${{ vars.PROVISION_KEY_ALIAS }}
           KEY_PASS: ${{ secrets.PROVISION_KEY_PASSWORD }}
         run: |
           $ErrorActionPreference = 'Stop'
           if ([string]::IsNullOrWhiteSpace($env:KS_B64)) {
-            throw "缺少 Secret PROVISION_KEYSTORE_B64。自动升级要求每版用同一把签名密钥，拒绝回退临时签名。配置见 src/provision-app/README.md。"
+            throw "缺少 Secret PROVISION_签名密钥_B64。自动升级要求每版用同一把签名密钥，拒绝回退临时签名。配置见 src/provision-app/README.md。"
           }
           $jks = Join-Path $env:RUNNER_TEMP 'release.jks'
           [IO.File]::WriteAllBytes($jks, [Convert]::FromBase64String($env:KS_B64))
-          if ((Get-Item $jks).Length -lt 1000) { throw "keystore 落盘异常，检查 PROVISION_KEYSTORE_B64 是否被截断" }
+          if ((Get-Item $jks).Length -lt 1000) { throw "签名密钥 落盘异常，检查 PROVISION_签名密钥_B64 是否被截断" }
           Add-Content -Path $env:GITHUB_ENV -Value "PROVISION_KS=$jks"
-          Write-Host "keystore 已就位: $jks"
+          Write-Host "签名密钥 已就位: $jks"
 
       - name: Build APK
         shell: pwsh
@@ -105,15 +105,15 @@ jobs:
           $cliArgs = @('-NoProfile','-ExecutionPolicy','Bypass','-File','src/provision-app/build.ps1','-Version',$ver,'-NoDist')
           if ("${{ github.ref_type }}" -eq 'tag') {
             if (-not $env:PROVISION_KS) { throw "tag 发版必须提供 PROVISION_KS" }
-            $cliArgs += @('-Keystore',$env:PROVISION_KS)
-            if ($env:PROVISION_KEYSTORE_PASSWORD) { $cliArgs += @('-StorePass',$env:PROVISION_KEYSTORE_PASSWORD) }
+            $cliArgs += @('-签名密钥',$env:PROVISION_KS)
+            if ($env:PROVISION_签名密钥_PASSWORD) { $cliArgs += @('-StorePass',$env:PROVISION_签名密钥_PASSWORD) }
             if ($env:PROVISION_KEY_ALIAS) { $cliArgs += @('-KeyAlias',$env:PROVISION_KEY_ALIAS) }
             if ($env:PROVISION_KEY_PASSWORD) { $cliArgs += @('-KeyPass',$env:PROVISION_KEY_PASSWORD) }
           }
           & pwsh @cliArgs
           if ($LASTEXITCODE -ne 0) { throw "build.ps1 失败" }
         env:
-          PROVISION_KEYSTORE_PASSWORD: ${{ secrets.PROVISION_KEYSTORE_PASSWORD }}
+          PROVISION_签名密钥_PASSWORD: ${{ secrets.PROVISION_签名密钥_PASSWORD }}
           PROVISION_KEY_ALIAS: ${{ vars.PROVISION_KEY_ALIAS }}
           PROVISION_KEY_PASSWORD: ${{ secrets.PROVISION_KEY_PASSWORD }}
 

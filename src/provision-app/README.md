@@ -13,8 +13,8 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\src\provision-app\build.ps1
 ```powershell
 # 指定版本（不传则读 AndroidManifest 的 versionName）
 pwsh -File .\src\provision-app\build.ps1 -Version 0.2.0
-# 指定 keystore（CI 用）
-pwsh -File .\src\provision-app\build.ps1 -Keystore <path> -StorePass <pwd> -KeyAlias <alias> -KeyPass <pwd>
+# 指定 签名密钥（CI 用）
+pwsh -File .\src\provision-app\build.ps1 -签名密钥 <path> -StorePass <pwd> -KeyAlias <alias> -KeyPass <pwd>
 ```
 
 产物：`src/provision-app/build/r1provision.apk`，并自动同步到 `一键安装包/apps/r1provision.apk`。
@@ -57,21 +57,23 @@ App 内置检查更新（`Updater.java`）：
 
 ### ⚠️ 签名一致性（升级的命门）
 
-CI 必须与本地用**同一把** keystore。换签名 = 已装用户 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`，且无法自动恢复。因此：
+CI 必须与本地用**同一把** 签名密钥。换签名 = 已装用户 `INSTALL_FAILED_UPDATE_INCOMPATIBLE`，且无法自动恢复。因此：
 
 - 本地：`signing.properties` + `provision.jks`（均 `.gitignore`，**绝不入库**）。
-- CI：从 GitHub Secrets 恢复同一把 keystore；缺 Secret 时流水线**直接失败**，绝不回退 debug 签名。
+- CI：从 GitHub Secrets 恢复同一把 签名密钥；缺 Secret 时流水线**直接失败**，绝不回退 debug 签名。
 
 需要在 GitHub 仓库配置以下 Secrets / Variables（值只放仓库设置，**不要提交到 git**）：
 
 | 名称 | 类型 | 说明 |
 |---|---|---|
-| `PROVISION_KEYSTORE_B64` | Secret | `provision.jks` 的 Base64（单行） |
-| `PROVISION_KEYSTORE_PASSWORD` | Secret | keystore 密码 |
+| `R1_SIGN` | Secret | `provision.jks` 的 Base64（单行） |
+| `PROVISION_签名密钥_PASSWORD` | Secret | 密钥库密码 |
 | `PROVISION_KEY_PASSWORD` | Secret | key 密码（通常与上面相同） |
 | `PROVISION_KEY_ALIAS` | Variable | 密钥别名（`r1provision`） |
 | `PROVISION_CERT_SHA256` | Secret | 证书 SHA-256 指纹（CI 验签用） |
 | `GITEE_TOKEN` | Secret（可选） | Gitee 私人令牌，配了才同步 Gitee 镜像 |
+
+在本地运行 `pwsh -File .\src\provision-app\tools\print-secrets.ps1` 会打印上述各项的真实值（并从本地签名文件读取，密钥不进 git）。
 
 ## 协议与逆向依据
 
