@@ -79,7 +79,27 @@
 - 目标 SDK 28，避免 Android 12+ 的 `BLUETOOTH_SCAN/CONNECT` 与 `exported` 约束；HTTP 明文通过 `usesCleartextTraffic` 放行。
 - 不引入任何第三方库（OkHttp/Gson 等），只用 `HttpURLConnection` + `org.json`。
 
-## 5. 非目标
+## 5. UI 规范（与 web 黑金对齐）
+
+按钮严格对齐 `web/assets/blackgold.css` 的 `.r1-btn` 体系：
+
+| 属性 | web 规范 | App 实现 |
+|---|---|---|
+| 圆角 | `--r1-radius-pill: 999px` | drawable `corners: 999dp`（胶囊） |
+| 字体 | `--r1-font-sans`（Manrope / Noto Sans SC 系） | `android:fontFamily="sans"` |
+| 字号 / 字重 | 13px / 600 | 13sp / bold |
+| 高度 | 36px | 36dp |
+| Filled 按钮 | `--r1-btn-primary-bg` 金渐变 + `--r1-on-primary` 深字 | `bg_primary.xml` + `R1Btn.Primary` |
+| Tonal 按钮 | `--r1-btn-tonal-bg` 深灰渐变 + `--r1-primary` 金字 + 描边 | `bg_tonal.xml` + `R1Btn.Tonal` |
+
+### 验收铁律（2026-11-30 教训）
+
+App 的 UI **必须在 Android 模拟器里装真 APK 截图验收**，禁止用 HTML mockup 代替。
+HTML 模拟曾出现两个真机不会暴露的假象：按钮 `calc(50% - 5px)` + 默认 `content-box` 溢出、
+以及无法反映系统 Button 的 textColor state / 字体族 / 圆角渲染。
+验收方式：`adb -s emulator-5554 install -r <apk>` → `am start` → `exec-out screencap -p`。
+
+## 6. 非目标
 
 - 不改设备 `/system`，不重装 L1/L2。
 - 不实现 BLE 通道（v2 再做，UUID 已记录于此）。

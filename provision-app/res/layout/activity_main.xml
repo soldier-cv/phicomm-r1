@@ -59,22 +59,18 @@
 
             <Button
                 android:id="@+id/btnScanAp"
+                style="@style/R1Btn.Primary"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="扫描热点"
-                android:textColor="@color/r1_on_primary"
-                android:background="@drawable/bg_primary" />
+                android:text="扫描热点" />
 
             <Button
                 android:id="@+id/btnConnectAp"
+                style="@style/R1Btn.Primary"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:layout_marginLeft="8dp"
-                android:text="连接选中热点"
-                android:textColor="@color/r1_on_primary"
-                android:background="@drawable/bg_primary" />
+                android:text="连接选中热点" />
         </LinearLayout>
 
         <ListView
@@ -105,12 +101,10 @@
 
             <Button
                 android:id="@+id/btnFetchWifi"
+                style="@style/R1Btn.Primary"
                 android:layout_width="0dp"
-                android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="读取列表"
-                android:textColor="@color/r1_on_primary"
-                android:background="@drawable/bg_primary" />
+                android:text="读取列表" />
 
             <EditText
                 android:id="@+id/edtPort"
@@ -155,21 +149,17 @@
 
         <Button
             android:id="@+id/btnConfig"
+            style="@style/R1Btn.Primary"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="发送配网"
-            android:textColor="@color/r1_on_primary"
-            android:background="@drawable/bg_primary" />
+            android:text="发送配网" />
 
         <Button
             android:id="@+id/btnQuit"
+            style="@style/R1Btn.Tonal"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="退出配网模式"
-            android:textColor="@color/r1_fg"
-            android:background="@drawable/bg_tonal" />
+            android:text="退出配网模式" />
 
         <TextView
             android:id="@+id/status"
