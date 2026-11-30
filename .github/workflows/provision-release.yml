@@ -241,8 +241,13 @@ jobs:
           }
           if (-not $id) { throw "未拿到 Gitee Release id" }
           foreach ($f in @('publish/r1provision-v' + $ver + '.apk','publish/latest.json')) {
+            if (-not (Test-Path $f)) { throw "待上传文件不存在: $f" }
             $n = Split-Path $f -Leaf
-            $nf = $f.Replace('\','/')
-            $resp = & curl.exe -s -X POST "$api/releases/$id/attach_files?access_token=$($env:GITEE_TOKEN)" -F "file=@$nf;filename=$n"
+            $nf = (Resolve-Path $f).Path.Replace('\','/')
+            $resp = & curl.exe -s -S -X POST "$api/releases/$id/attach_files?access_token=$($env:GITEE_TOKEN)" `
+              -F "access_token=$($env:GITEE_TOKEN)" `
+              -F "file=@$nf;filename=$n;type=application/octet-stream" 2>&1 | Out-String
             Write-Host "Gitee 上传 $n -> $resp"
+            if ($resp -notmatch '"(id|browser_download_url)"') { throw "Gitee 附件 $n 上传失败: $resp" }
+            Start-Sleep -Seconds 1
           }
