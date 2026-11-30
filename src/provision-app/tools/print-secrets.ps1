@@ -3,7 +3,7 @@
     打印配置到 GitHub 所需的 Secrets / Variables 值（从本地签名文件读取，密钥不进 git）。
 .DESCRIPTION
     在 GitHub 仓库 Settings → Secrets and variables → Actions 里按下表填写：
-      Secrets:   R1_SIGN / PROVISION_签名密钥_PASSWORD /
+      Secrets:   R1_SIGN / PROVISION_KEYSTORE_PASSWORD /
                  PROVISION_KEY_PASSWORD / PROVISION_CERT_SHA256
       Variables: PROVISION_KEY_ALIAS
     可选 Secrets: GITEE_TOKEN（Gitee 私人令牌，配了才同步镜像）
@@ -34,7 +34,7 @@ $storeFile = $props['storeFile']
 $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path $jksPath).Path))
 
 # 证书 SHA-256（去掉冒号，转小写，便于和 apksigner 输出比对）
-$certOut = & keytool -list -v -签名密钥 $jksPath -storepass $storePass -alias $alias 2>&1 | Out-String
+$certOut = & keytool -list -v -keystore $jksPath -storepass $storePass -alias $alias 2>&1 | Out-String
 $sha = ([regex]::Match($certOut, 'SHA256:\s*([0-9A-Fa-f:]+)').Groups[1].Value) -replace ':',''
 $sha = $sha.ToLower()
 
@@ -44,7 +44,7 @@ Write-Host ""
 Write-Host "[Secret] R1_SIGN" -ForegroundColor Yellow
 Write-Host $b64
 Write-Host ""
-Write-Host "[Secret] PROVISION_签名密钥_PASSWORD" -ForegroundColor Yellow
+Write-Host "[Secret] PROVISION_KEYSTORE_PASSWORD" -ForegroundColor Yellow
 Write-Host $storePass
 Write-Host ""
 Write-Host "[Secret] PROVISION_KEY_PASSWORD" -ForegroundColor Yellow
