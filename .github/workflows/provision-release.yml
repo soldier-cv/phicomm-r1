@@ -216,6 +216,16 @@ jobs:
           $tag = '${{ github.ref_name }}'
           $ver = '${{ steps.ver.outputs.version }}'
           $api = "https://gitee.com/api/v5/repos/$owner/$repo"
+
+          # 空仓库首次发布：先把主分支和 tag 推到 Gitee，否则 Release 无 tag 可挂
+          $remoteUrl = "https://${owner}:$($env:GITEE_TOKEN)@gitee.com/$owner/$repo.git"
+          git remote remove gitee 2>$null
+          git remote add gitee $remoteUrl
+          git push gitee "${{ github.sha }}:refs/heads/main" --force 2>&1 | ForEach-Object { Write-Host "  git: $_" }
+          if ($LASTEXITCODE -ne 0) { throw "推送 main 到 Gitee 失败" }
+          git push gitee "refs/tags/$tag:refs/tags/$tag" --force 2>&1 | ForEach-Object { Write-Host "  git: $_" }
+          if ($LASTEXITCODE -ne 0) { throw "推送 tag 到 Gitee 失败" }
+
           $id = $null
           $create = & curl.exe -s -X POST "$api/releases" `
             -F "access_token=$($env:GITEE_TOKEN)" -F "tag_name=$tag" `
