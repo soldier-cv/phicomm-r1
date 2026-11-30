@@ -6,14 +6,44 @@
     流水线：javac → d8 → aapt2 link → 塞 classes.dex → zipalign → apksigner
 #>
 [CmdletBinding()]
-param()
+param(
+    [string]$Version,
+    [string]$Keystore,
+    [string]$StorePass,
+    [string]$KeyAlias,
+    [string]$KeyPass,
+    [switch]$NoDist
+)
 
 $ErrorActionPreference = 'Stop'
 
-$sdk = "$env:LOCALAPPDATA\Android\Sdk"
-$bt  = "$sdk\build-tools\36.0.0"
-$jar = "$sdk\platforms\android-36\android.jar"
+$sdk = if ($env:ANDROID_SDK_ROOT) { $env:ANDROID_SDK_ROOT }
+       elseif ($env:ANDROID_HOME) { $env:ANDROID_HOME }
+       else { "$env:LOCALAPPDATA\Android\Sdk" }
+if (-not (Test-Path $sdk)) { throw "找不到 Android SDK: $sdk（设 ANDROID_SDK_ROOT）" }
+$btRoot = Join-Path $sdk "build-tools"
+$bt = Join-Path $btRoot "36.0.0"
+if (-not (Test-Path $bt)) {
+    $cand = Get-ChildItem $btRoot -Directory -ErrorAction SilentlyContinue |
+        Sort-Object { [version]($_.Name -replace '[^0-9.].*$','') } -ErrorAction SilentlyContinue | Select-Object -Last 1
+    if ($cand) { $bt = $cand.FullName } else { throw "找不到 build-tools: $btRoot" }
+}
+$jar = Join-Path $sdk "platforms\android-36\android.jar"
+if (-not (Test-Path $jar)) {
+    $plat = Get-ChildItem (Join-Path $sdk "platforms") -Directory -ErrorAction SilentlyContinue |
+        Sort-Object { [int]($_.Name -replace '[^0-9]','') } -ErrorAction SilentlyContinue | Select-Object -Last 1
+    if ($plat) { $jar = Join-Path $plat.FullName "android.jar" } else { throw "找不到 android.jar" }
+}
 $repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
+
+$manifestPath = Join-Path $PSScriptRoot "AndroidManifest.xml"
+$manifestText = Get-Content $manifestPath -Raw -Encoding UTF8
+if (-not $Version) {
+    if ($manifestText -match 'android:versionName="([^"]+)"') { $Version = $Matches[1] } else { $Version = '0.6.0' }
+}
+if ($Version -notmatch '^(\d+)\.(\d+)\.(\d+)$') { throw "版本号必须 <major>.<minor>.<patch>：$Version" }
+$versionCode = ([int]$Matches[1] * 10000) + ([int]$Matches[2] * 100) + [int]$Matches[3]
+Write-Host "构建版本: $Version (versionCode=$versionCode)" -ForegroundColor Cyan
 
 foreach ($p in @("$bt\d8.bat", "$bt\aapt2.exe", "$bt\zipalign.exe", "$bt\apksigner.bat", $jar)) {
     if (-not (Test-Path $p)) { throw "缺少构建工具: $p" }
@@ -82,6 +112,7 @@ if (Test-Path $webDir) {
 & "$bt\aapt2.exe" link -o "$out\base.apk" -I $jar `
     -A $assets `
     --manifest (Join-Path $root "AndroidManifest.xml") `
+    --version-code $versionCode --version-name $Version `
     --min-sdk-version 22 --target-sdk-version 22 2>&1 | ForEach-Object { Write-Host "  $_" }
 if (-not (Test-Path "$out\base.apk")) { throw "aapt2 失败" }
 
@@ -124,15 +155,26 @@ Write-Host "[5/6] zipalign" -ForegroundColor Cyan
 if ($LASTEXITCODE -ne 0) { throw "zipalign 失败" }
 
 Write-Host "[6/6] 签名" -ForegroundColor Cyan
-$ks = Join-Path $root "r1brain.jks"
+# 签名必须稳定：换密钥 = 已装用户无法覆盖升级。优先参数，其次本地 signing.properties。
+$propsFile = Join-Path $root "signing.properties"
+$pFile = $null; $pStore = $null; $pAlias = $null; $pKey = $null
+if (Test-Path $propsFile) {
+    foreach ($line in Get-Content $propsFile) {
+        if     ($line -match '^\s*storeFile\s*=\s*(.+)$')     { $pFile  = $Matches[1].Trim() }
+        elseif ($line -match '^\s*storePassword\s*=\s*(.+)$') { $pStore = $Matches[1].Trim() }
+        elseif ($line -match '^\s*keyAlias\s*=\s*(.+)$')      { $pAlias = $Matches[1].Trim() }
+        elseif ($line -match '^\s*keyPassword\s*=\s*(.+)$')   { $pKey   = $Matches[1].Trim() }
+    }
+}
+$ks = if ($Keystore) { $Keystore } elseif ($pFile) { Join-Path $root $pFile } else { Join-Path $root "r1brain.jks" }
+if (-not $StorePass) { $StorePass = if ($pStore) { $pStore } else { 'android' } }
+if (-not $KeyAlias)  { $KeyAlias  = if ($pAlias) { $pAlias } else { 'r1brain' } }
+if (-not $KeyPass)   { $KeyPass   = if ($pKey)   { $pKey }   else { 'android' } }
 if (-not (Test-Path $ks)) {
-    Write-Host "  生成密钥库（只做一次）" -ForegroundColor Yellow
-    & keytool -genkeypair -keystore $ks -alias r1brain -keyalg RSA -keysize 2048 `
-        -validity 10000 -storepass android -keypass android -dname "CN=r1brain, O=r1" 2>&1 |
-        Select-Object -First 1 | ForEach-Object { Write-Host "  $_" }
+    throw "缺少签名密钥: $ks。本地请放置 signing.properties + r1brain.jks；CI 由 Secrets 恢复。"
 }
 $apk = Join-Path $out "r1brain.apk"
-& "$bt\apksigner.bat" sign --ks $ks --ks-pass pass:android --key-pass pass:android `
+& "$bt\apksigner.bat" sign --ks $ks --ks-pass "pass:$StorePass" --ks-key-alias $KeyAlias --key-pass "pass:$KeyPass" `
     --min-sdk-version 22 --out $apk "$out\aligned.apk"
 if (-not (Test-Path $apk)) { throw "签名失败" }
 
@@ -140,10 +182,14 @@ $size = [math]::Round((Get-Item $apk).Length / 1KB, 1)
 Write-Host ""
 Write-Host "产物: $apk  ($size KB)" -ForegroundColor Green
 
-# 自动同步最新 APK 到 一键安装包\apps\r1brain.apk
-$distApps = Join-Path $repoRoot "一键安装包\apps"
-if (Test-Path (Join-Path $repoRoot "一键安装包")) {
-    New-Item -ItemType Directory -Force -Path $distApps | Out-Null
-    Copy-Item $apk (Join-Path $distApps "r1brain.apk") -Force
-    Write-Host "已同步至一键安装包: $distApps\r1brain.apk" -ForegroundColor Cyan
+# 自动同步最新 APK 到 一键安装包\apps\r1brain.apk（CI 用 -NoDist 跳过）
+if (-not $NoDist) {
+    $distApps = Join-Path $repoRoot "一键安装包\apps"
+    if (Test-Path (Join-Path $repoRoot "一键安装包")) {
+        New-Item -ItemType Directory -Force -Path $distApps | Out-Null
+        Copy-Item $apk (Join-Path $distApps "r1brain.apk") -Force
+        Write-Host "已同步至一键安装包: $distApps\r1brain.apk" -ForegroundColor Cyan
+    }
 }
+Write-Output "VERSION=$Version"
+Write-Output "VERSION_CODE=$versionCode"

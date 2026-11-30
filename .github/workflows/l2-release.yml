@@ -1,0 +1,241 @@
+name: L2 Speaker App Release
+
+# 音箱端 L2（com.r1.brain）打包与发布。
+#   推 tag l2-v*        → 构建 r1brain.apk、发 GitHub Release、生成 latest-l2.json
+#   workflow_dispatch   → 只构建 APK 作为 artifact（不发布）
+#
+# 签名必须与设备上已装的 L2 一致（r1brain.jks），否则覆盖安装失败。
+
+on:
+  push:
+    tags: ['l2-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: l2-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Ensure Android SDK components
+        shell: pwsh
+        run: |
+          $sdk = $env:ANDROID_SDK_ROOT
+          if (-not $sdk) { $sdk = $env:ANDROID_HOME }
+          if (-not $sdk) { throw "ANDROID_SDK_ROOT / ANDROID_HOME 都没设置" }
+          $sdkmanager = Join-Path $sdk 'cmdline-tools/latest/bin/sdkmanager.bat'
+          if (-not (Test-Path $sdkmanager)) {
+            $alt = Get-ChildItem (Join-Path $sdk 'cmdline-tools') -Recurse -Filter sdkmanager.bat -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($alt) { $sdkmanager = $alt.FullName }
+          }
+          if (-not (Test-Path $sdkmanager)) { throw "找不到 sdkmanager: $sdkmanager" }
+          'y' | & $sdkmanager --licenses | Out-Null
+          & $sdkmanager "platform-tools" "build-tools;36.0.0" "platforms;android-36"
+          if ($LASTEXITCODE -ne 0) { throw "安装 Android SDK 组件失败" }
+          Write-Host "ANDROID_SDK_ROOT=$sdk"
+
+      - name: Resolve version
+        id: ver
+        shell: pwsh
+        run: |
+          if ("${{ github.ref_type }}" -eq 'tag') {
+            $raw = "${{ github.ref_name }}"
+            $t = $raw -replace '^l2-[vV]', ''
+            if ($t -notmatch '^(\d+\.\d+\.\d+)$') {
+              throw "标签 '$raw' 不是 l2-v<major>.<minor>.<patch>，拒绝发版"
+            }
+            $ver = $Matches[1]
+          } else {
+            $mf = Get-Content "src/l2-app/AndroidManifest.xml" -Raw -Encoding UTF8
+            if ($mf -match 'android:versionName="([^"]+)"') { $ver = $Matches[1] } else { $ver = '0.6.0' }
+            Write-Host "手动触发：使用 manifest 版本 $ver（不发布）"
+          }
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$ver"
+          Write-Host "version=$ver"
+
+      - name: Materialize L2 签名密钥
+        shell: pwsh
+        env:
+          KS_B64: ${{ secrets.L2_SIGN }}
+          KS_PASS: ${{ secrets.L2_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ vars.L2_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.L2_KEY_PASSWORD }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $jks = Join-Path $env:RUNNER_TEMP 'l2-release.jks'
+          if ([string]::IsNullOrWhiteSpace($env:KS_B64)) {
+            if ("${{ github.ref_type }}" -eq 'tag') {
+              throw "缺少 Secret L2_SIGN。L2 覆盖升级要求与设备同一把签名密钥，拒绝回退临时签名。配置见 src/l2-app/README.md。"
+            }
+            $tmp = 'android'
+            & keytool -genkeypair -keystore $jks -alias r1brain -keyalg RSA -keysize 2048 `
+              -validity 10000 -storepass $tmp -keypass $tmp -dname "CN=ci-temp" 2>&1 | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "生成临时签名密钥失败" }
+            Add-Content -Path $env:GITHUB_ENV -Value "L2_KS=$jks"
+            Add-Content -Path $env:GITHUB_ENV -Value "L2_KEYSTORE_PASSWORD=$tmp"
+            Add-Content -Path $env:GITHUB_ENV -Value "L2_KEY_ALIAS=r1brain"
+            Add-Content -Path $env:GITHUB_ENV -Value "L2_KEY_PASSWORD=$tmp"
+            Write-Host "::warning::未配置 L2_SIGN，已生成临时签名密钥（仅验证构建，不可用于发布）"
+            exit 0
+          }
+          [IO.File]::WriteAllBytes($jks, [Convert]::FromBase64String($env:KS_B64))
+          if ((Get-Item $jks).Length -lt 1000) { throw "签名密钥落盘异常，检查 L2_SIGN 是否被截断" }
+          $alias = if ($env:KEY_ALIAS) { $env:KEY_ALIAS } else { 'r1brain' }
+          Add-Content -Path $env:GITHUB_ENV -Value "L2_KS=$jks"
+          Add-Content -Path $env:GITHUB_ENV -Value "L2_KEYSTORE_PASSWORD=$($env:KS_PASS)"
+          Add-Content -Path $env:GITHUB_ENV -Value "L2_KEY_ALIAS=$alias"
+          Add-Content -Path $env:GITHUB_ENV -Value "L2_KEY_PASSWORD=$($env:KEY_PASS)"
+          Write-Host "签名密钥已就位: $jks"
+
+      - name: Build L2 APK
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ver = '${{ steps.ver.outputs.version }}'
+          if (-not $env:L2_KS) { throw "缺少 L2_KS（签名密钥未恢复）" }
+          $cliArgs = @('-NoProfile','-ExecutionPolicy','Bypass','-File','src/l2-app/build.ps1',
+            '-Version',$ver,'-NoDist','-Keystore',$env:L2_KS)
+          if ($env:L2_KEYSTORE_PASSWORD) { $cliArgs += @('-StorePass',$env:L2_KEYSTORE_PASSWORD) }
+          if ($env:L2_KEY_ALIAS) { $cliArgs += @('-KeyAlias',$env:L2_KEY_ALIAS) }
+          if ($env:L2_KEY_PASSWORD) { $cliArgs += @('-KeyPass',$env:L2_KEY_PASSWORD) }
+          & pwsh @cliArgs
+          if ($LASTEXITCODE -ne 0) { throw "build.ps1 失败" }
+
+      - name: Verify APK signature
+        if: ${{ github.ref_type == 'tag' }}
+        shell: pwsh
+        env:
+          EXPECTED: ${{ secrets.L2_CERT_SHA256 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $apk = 'src/l2-app/build/r1brain.apk'
+          if (-not (Test-Path $apk)) { throw "APK 不存在: $apk" }
+          $sdk = $env:ANDROID_SDK_ROOT; if (-not $sdk) { $sdk = $env:ANDROID_HOME }
+          $bt = Join-Path $sdk 'build-tools/36.0.0'
+          if (-not (Test-Path $bt)) {
+            $bt = (Get-ChildItem (Join-Path $sdk 'build-tools') -Directory | Sort-Object { [version]($_.Name -replace '[^0-9.].*$','') } | Select-Object -Last 1).FullName
+          }
+          $out = & (Join-Path $bt 'apksigner.bat') verify --print-certs $apk 2>&1 | Out-String
+          Write-Host $out
+          $m = [regex]::Match($out, 'SHA-256 digest:\s*([0-9a-fA-F]+)')
+          if (-not $m.Success) { throw "无法解析签名指纹" }
+          $fp = $m.Groups[1].Value.ToLower()
+          if ($env:EXPECTED) {
+            $exp = ($env:EXPECTED -replace '[\s:]','').ToLower()
+            if ($fp -ne $exp) { throw "L2 签名指纹不符：实际 $fp，期望 $exp —— 拒绝发布" }
+            Write-Host "签名指纹校验通过: $fp"
+          } else {
+            Write-Host "未配置 L2_CERT_SHA256，跳过指纹比对（实际 $fp）"
+          }
+
+      - name: Stage release files
+        if: ${{ github.ref_type == 'tag' }}
+        shell: pwsh
+        run: |
+          $ver = '${{ steps.ver.outputs.version }}'
+          $tag = '${{ github.ref_name }}'
+          New-Item -ItemType Directory -Force -Path publish | Out-Null
+          Copy-Item 'src/l2-app/build/r1brain.apk' "publish/r1brain-v$ver.apk" -Force
+          $url = "https://github.com/${{ github.repository }}/releases/download/$tag/r1brain-v$ver.apk"
+          $notes = ((git tag -l --format='%(contents)' $tag) -join "`n").Trim()
+          if (-not $notes) { $notes = (git log -1 --pretty=%B).Trim() }
+          if ([string]::IsNullOrWhiteSpace($notes)) { $notes = "R1 音箱端 L2 v$ver" }
+          $obj = [ordered]@{
+            version   = $ver
+            notes     = $notes
+            pub_date  = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            platforms = @{ android = @{ url = $url; signature = '' } }
+          }
+          $obj | ConvertTo-Json -Depth 5 | Out-File -Path publish/latest-l2.json -Encoding utf8NoBOM
+          Get-Content publish/latest-l2.json
+
+      - name: Upload build artifact (manual run)
+        if: ${{ github.ref_type != 'tag' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: r1brain-v${{ steps.ver.outputs.version }}
+          path: src/l2-app/build/r1brain.apk
+          if-no-files-found: error
+
+      - name: Create GitHub Release
+        if: ${{ github.ref_type == 'tag' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            publish/r1brain-v${{ steps.ver.outputs.version }}.apk
+            publish/latest-l2.json
+          fail_on_unmatched_files: true
+          draft: false
+          prerelease: false
+          generate_release_notes: false
+
+      - name: Sync to Gitee
+        if: ${{ github.ref_type == 'tag' }}
+        continue-on-error: true
+        shell: pwsh
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          if (-not $env:GITEE_TOKEN) {
+            Write-Host "::warning::未配置 GITEE_TOKEN，跳过 Gitee 镜像"
+            exit 0
+          }
+          $owner = 'huaxudong'
+          $repo = 'phicomm-r1'
+          $tag = '${{ github.ref_name }}'
+          $ver = '${{ steps.ver.outputs.version }}'
+          $api = "https://gitee.com/api/v5/repos/$owner/$repo"
+
+          $remoteUrl = "https://${owner}:$($env:GITEE_TOKEN)@gitee.com/$owner/$repo.git"
+          git remote remove gitee 2>$null
+          git remote add gitee $remoteUrl
+          $tree = git rev-parse "${{ github.sha }}^{tree}"
+          $mirror = git -c user.name=ci -c user.email=ci@local commit-tree $tree -m "mirror $tag"
+          if (-not $mirror) { throw "构造 Gitee 镜像 commit 失败" }
+          git push gitee "${mirror}:refs/heads/main" --force 2>&1 | ForEach-Object { Write-Host "  git: $_" }
+          if ($LASTEXITCODE -ne 0) { throw "推送 main 到 Gitee 失败" }
+          git push gitee "${mirror}:refs/tags/$tag" --force 2>&1 | ForEach-Object { Write-Host "  git: $_" }
+          if ($LASTEXITCODE -ne 0) { throw "推送 tag 到 Gitee 失败" }
+
+          $id = $null
+          $create = & curl.exe -s -X POST "$api/releases" `
+            -F "access_token=$($env:GITEE_TOKEN)" -F "tag_name=$tag" `
+            -F "target_commitish=main" -F "name=R1 音箱端 L2 $tag" `
+            -F "body=v$ver" -F "prerelease=false"
+          try { $id = ($create | ConvertFrom-Json).id } catch {}
+          if (-not $id) {
+            try { $id = (& curl.exe -s "$api/releases/tags/$tag?access_token=$($env:GITEE_TOKEN)" | ConvertFrom-Json).id } catch {}
+          }
+          if (-not $id) { throw "未拿到 Gitee Release id" }
+          foreach ($f in @('publish/r1brain-v' + $ver + '.apk','publish/latest-l2.json')) {
+            if (-not (Test-Path $f)) { throw "待上传文件不存在: $f" }
+            $n = Split-Path $f -Leaf
+            $nf = (Resolve-Path $f).Path.Replace('\','/')
+            $resp = & curl.exe -s -S -X POST "$api/releases/$id/attach_files?access_token=$($env:GITEE_TOKEN)" `
+              -F "access_token=$($env:GITEE_TOKEN)" `
+              -F "file=@$nf;filename=$n;type=application/octet-stream" 2>&1 | Out-String
+            Write-Host "Gitee 上传 $n -> $resp"
+            if ($resp -notmatch '"(id|browser_download_url)"') { throw "Gitee 附件 $n 上传失败: $resp" }
+            Start-Sleep -Seconds 1
+          }

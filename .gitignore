@@ -59,3 +59,4 @@ src/l1/vendor/*.apk
 src/sysapps/build/
 src/tools/probe-app/*.apk
 artifacts/echo-*/
+src/l2-app/signing.properties

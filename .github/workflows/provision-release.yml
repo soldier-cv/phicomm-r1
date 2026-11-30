@@ -10,7 +10,7 @@ name: Provision App Release
 
 on:
   push:
-    tags: ['v*']
+    tags: ['provision-v*']
   workflow_dispatch:
 
 permissions:
@@ -64,9 +64,9 @@ jobs:
           $ver = ''
           if ("${{ github.ref_type }}" -eq 'tag') {
             $raw = "${{ github.ref_name }}"
-            $t = $raw -replace '^[vV]', ''
+            $t = $raw -replace '^provision-[vV]', ''
             if ($t -notmatch '^(\d+\.\d+\.\d+)$') {
-              throw "标签 '$raw' 不是 v<major>.<minor>.<patch>，拒绝发版"
+              throw "标签 '$raw' 不是 provision-v<major>.<minor>.<patch>，拒绝发版"
             }
             $ver = $Matches[1]
           } else {
