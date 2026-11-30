@@ -2,3 +2,4 @@ build/
 *.jks
 keystore.properties
 signing.properties
+signing.b64
