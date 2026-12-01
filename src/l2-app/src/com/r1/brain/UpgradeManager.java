@@ -89,7 +89,9 @@ public final class UpgradeManager {
                     Log.i(TAG, "upgrade install result: " + r);
                     if (!r.optBoolean("success")) {
                         running = false;
-                        say("安装失败");
+                        // 这台设备 adbd 拒绝本机执行 pm install（create_subproc not support），
+                        // 普通 App 也没有 INSTALL_PACKAGES；安装只能由电脑/一键安装包完成。
+                        say("新版本已下载，请用一键安装包完成安装");
                     }
                     // 成功时 DeviceOps 会自重启 MainService，不再复位 running
                 } catch (Throwable e) {

@@ -842,9 +842,13 @@ public final class IntentRouter {
     // ---------------------------------------------------------------- 运维
 
     private static String systemOps(final Context ctx, String t) {
-        // 语音自升级：说「升级 / 检查更新」即可下载并自安装（Gitee 优先）
-        if (t.contains("升级") || t.contains("检查更新") || t.equals("更新")
-                || t.contains("更新系统") || t.contains("更新一下")) {
+        // 语音自升级：说「升级 / 检查更新」即可下载并自安装（Gitee 优先）。
+        // 收窄触发词，避免「升级音量 / 更新歌单」之类误入。
+        boolean wantsUpgrade = (t.contains("升级") || t.contains("更新"))
+                && !t.contains("音量") && !t.contains("亮度") && !t.contains("灯光")
+                && !t.contains("声音") && !t.contains("音效") && !t.contains("歌")
+                && !t.contains("天气") && !t.contains("闹钟") && !t.contains("灯环");
+        if (wantsUpgrade) {
             if (UpgradeManager.isRunning()) return "正在升级中，请稍候";
             UpgradeManager.trigger(ctx);
             return "好的，正在检查更新";
