@@ -1011,6 +1011,79 @@ html[data-theme="clear"] .r1-select {
   font-size: 12px;
   color: var(--r1-fg-subtle);
 }
+/* 下拉选择用的是 button + 菜单，而不是原生 select：原生下拉的弹层由浏览器绘制，
+   深色主题里选项文字经常和系统高亮撞成「看不见」，看上去就是「下拉选不了」。 */
+.r1-select-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+}
+.r1-select-btn > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.r1-combo-item-main {
+  display: block;
+  font-size: 13px;
+}
+.r1-combo-item-sub {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--r1-fg-subtle);
+}
+.r1-combo-item.is-active .r1-combo-item-sub {
+  color: var(--r1-primary);
+  opacity: 0.75;
+}
+/* 多份语音配置：按顺序自动尝试的清单 */
+.r1-voice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.r1-voice-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--r1-border);
+  border-radius: var(--r1-radius-control);
+  background: var(--r1-surface-inset);
+}
+.r1-voice-idx {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--r1-primary-tonal);
+  color: var(--r1-primary);
+  font-family: var(--r1-font-mono);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+.r1-voice-name {
+  font-size: 13px;
+  color: var(--r1-fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.r1-voice-host {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--r1-fg-subtle);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 /* 指令/搜索组合输入坞 */
 .r1-search-bar {

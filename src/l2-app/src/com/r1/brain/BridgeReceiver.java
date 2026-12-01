@@ -106,7 +106,7 @@ public class BridgeReceiver extends BroadcastReceiver {
     }
 
     /**
-     * 语音识别是否已切到自建 ASR（设置里 {@code asrEngine=self} 且填了地址）。
+     * 语音识别是否已切到自建 ASR（配置列表里至少有一条可用网关，且没被切到原厂识别）。
      *
      * @param context 应用上下文
      * @return true 表示原厂的文本结果一律不采信
@@ -115,8 +115,7 @@ public class BridgeReceiver extends BroadcastReceiver {
      */
     private static boolean usesSelfAsr(Context context) {
         try {
-            Config c = Config.load(context);
-            return "self".equals(c.asrEngine) && c.asrUrl != null && !c.asrUrl.trim().isEmpty();
+            return !VoiceProfiles.asrChain(Config.load(context)).isEmpty();
         } catch (Throwable t) {
             return false;
         }

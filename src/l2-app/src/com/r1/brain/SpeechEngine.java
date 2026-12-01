@@ -100,6 +100,9 @@ public class SpeechEngine {
     private volatile boolean closed = false;
     /** 正在播（或排队中）的那一句的回调；结束、出错、被顶掉时清空。 */
     private volatile Callback current;
+    /** 最近一次真正出声的配置：设置页试听后据此说明「用的是哪一份」。 */
+    private volatile String lastTargetId = "";
+    private volatile String lastTargetName = "";
 
     public SpeechEngine(Context ctx) {
         this.ctx = ctx.getApplicationContext();
@@ -111,8 +114,7 @@ public class SpeechEngine {
     }
 
     public boolean isConfigured() {
-        Config c = Config.load(ctx);
-        return c.ttsUrl != null && !c.ttsUrl.trim().isEmpty();
+        return !VoiceProfiles.ttsChain(Config.load(ctx)).isEmpty();
     }
 
     public String status() {
@@ -129,6 +131,15 @@ public class SpeechEngine {
      * @return false 表示没有受理（未配置 / 已关闭 / 空文本），此时 {@code onError} 已投递
      */
     public boolean speak(final String text, final Callback cb) {
+        return speakTo(null, text, cb);
+    }
+
+    /**
+     * 用指定的一组配置播报（试听某个还没保存的配置时用）。
+     *
+     * @param chain 候选配置；null 表示按当前配置解析（自动模式就是整份列表）
+     */
+    public boolean speakTo(final List<VoiceProfiles.TtsTarget> chain, final String text, final Callback cb) {
         if (closed) {
             postError(cb, "TTS 引擎已关闭");
             return false;
@@ -141,7 +152,10 @@ public class SpeechEngine {
         if (full.length() < text.trim().length()) {
             Log.w(TAG, "TTS 文本超过 " + MAX_TEXT + " 字，已截断");
         }
-        if (!isConfigured()) {
+        // 自动模式：先按列表顺序试，失败换下一个；列表为空说明用户选了原厂语音
+        List<VoiceProfiles.TtsTarget> resolved = chain != null
+                ? chain : VoiceProfiles.ttsChain(Config.load(ctx));
+        if (resolved.isEmpty()) {
             lastError = "TTS 未配置";
             postError(cb, lastError);
             return false;
@@ -161,7 +175,7 @@ public class SpeechEngine {
                 @Override
                 public void run() {
                     try {
-                        playSequence(parts, cb, gen);
+                        playSequence(resolved, parts, cb, gen);
                     } catch (Throwable t) {
                         if (gen != generation) return;
                         if (current == cb) current = null;
@@ -282,18 +296,63 @@ public class SpeechEngine {
 
     // ---------------------------------------------------------------- 播放编排
 
-    /** 首句先合成，其余并发；严格按顺序播。 */
-    private void playSequence(List<String> parts, final Callback cb, final int gen) throws Exception {
-        Config cfg = Config.load(ctx);
-        if (!isConfigured(cfg)) throw new IllegalStateException("TTS 未配置");
+    /** 首句先合成，其余并发；严格按顺序播。整段失败时按配置列表换下一个端点重试。 */
+    private void playSequence(List<VoiceProfiles.TtsTarget> chain, List<String> parts,
+                              final Callback cb, final int gen) throws Exception {
+        String lastError = null;
+        for (int idx = 0; idx < chain.size(); idx++) {
+            final VoiceProfiles.TtsTarget target = chain.get(idx);
+            if (gen != generation) return;
+            String[] errBox = new String[]{null};
+            int played = playWith(target, parts, cb, gen, errBox);
+            if (gen != generation) return;
+            if (played > 0) {
+                // 记住这次成功的配置：自动模式下下次先试它，少撞一次超时
+                VoiceProfiles.rememberTts(target.id);
+                lastTargetId = target.id;
+                lastTargetName = target.label();
+                lastError = null;
+                if (current == cb) current = null;
+                if (cb != null) {
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() { cb.onDone(); }
+                    });
+                }
+                return;
+            }
+            lastError = errBox[0] == null ? "全部句子合成失败" : errBox[0];
+            Log.w(TAG, "TTS 配置「" + target.label() + "」不可用：" + lastError
+                    + (idx + 1 < chain.size() ? "，换下一个配置" : ""));
+        }
 
+        if (gen != generation) return;
+        if (current == cb) current = null;
+        final String msg = lastError == null ? "全部句子合成失败" : lastError;
+        lastError = msg;
+        if (cb != null) {
+            main.post(new Runnable() {
+                @Override
+                public void run() { cb.onError(msg); }
+            });
+        }
+    }
+
+    /**
+     * 用指定端点合成并播放整段文本。
+     *
+     * @param error 出错时写入最后一条失败原因（多句里取最后一条就够了）
+     * @return 实际播出的句数；0 表示这个端点整段没出声，可以换下一个
+     */
+    private int playWith(final VoiceProfiles.TtsTarget target, List<String> parts,
+                         final Callback cb, final int gen, final String[] error) throws Exception {
         final long t0 = System.currentTimeMillis();
         List<Future<File>> futures = new ArrayList<Future<File>>();
         for (final String p : parts) {
             futures.add(synthPool.submit(new Callable<File>() {
                 @Override
                 public File call() throws Exception {
-                    return synth(p);
+                    return synth(target, p);
                 }
             }));
         }
@@ -301,23 +360,22 @@ public class SpeechEngine {
         boolean first = true;
         int totalDuration = 0;
         int played = 0;
-        String lastError = null;
         for (int i = 0; i < parts.size(); i++) {
-            if (gen != generation) return;
+            if (gen != generation) return played;
             File f;
             try {
                 f = futures.get(i).get(60, TimeUnit.SECONDS);
             } catch (Throwable e) {
                 // 单句合成失败（网关偶发 0 字节 / 超时）不应该中断整段播报，
                 // 跳过这句继续下一句，否则长故事会突然“没声了”。
-                lastError = (e.getCause() == null ? e : e.getCause()).getMessage();
-                Log.w(TAG, "TTS 第 " + (i + 1) + "/" + parts.size() + " 句合成失败，跳过: " + lastError);
+                error[0] = (e.getCause() == null ? e : e.getCause()).getMessage();
+                Log.w(TAG, "TTS 第 " + (i + 1) + "/" + parts.size() + " 句合成失败，跳过: " + error[0]);
                 continue;
             }
-            if (gen != generation) return;
+            if (gen != generation) return played;
 
             int[] dur = playFile(f, gen);
-            if (gen != generation) return;
+            if (gen != generation) return played;
             if (dur == null) continue;
 
             played++;
@@ -336,26 +394,7 @@ public class SpeechEngine {
             }
             Log.i(TAG, "TTS 第 " + (i + 1) + "/" + parts.size() + " 句播完（" + dur[0] + "ms）");
         }
-
-        if (gen != generation) return;
-        if (current == cb) current = null;
-        if (played == 0) {
-            final String msg = lastError == null ? "全部句子合成失败" : lastError;
-            lastError = msg;
-            if (cb != null) {
-                main.post(new Runnable() {
-                    @Override
-                    public void run() { cb.onError(msg); }
-                });
-            }
-            return;
-        }
-        if (cb != null) {
-            main.post(new Runnable() {
-                @Override
-                public void run() { cb.onDone(); }
-            });
-        }
+        return played;
     }
 
     /** 阻塞播放一个文件，返回 {时长ms}；被打断返回 null。 */
@@ -405,21 +444,21 @@ public class SpeechEngine {
     // ---------------------------------------------------------------- 合成与缓存
 
     /** 取一句的音频文件：命中缓存直接用，否则请求并落盘。 */
-    private File synth(String sentence) throws Exception {
-        Config cfg = Config.load(ctx);
-        File mp3 = fileFor(cfg, sentence);
+    private File synth(VoiceProfiles.TtsTarget target, String sentence) throws Exception {
+        File mp3 = fileFor(target, sentence);
         if (mp3.exists() && mp3.length() > 0) {
             return mp3;
         }
-        fetch(cfg, sentence, mp3);
+        fetch(target, sentence, mp3);
         return mp3;
     }
 
     /** 请求 OpenAI 兼容 /v1/audio/speech 接口并将音频流落盘。 */
-    private void fetch(Config cfg, String text, File out) throws Exception {
+    private void fetch(VoiceProfiles.TtsTarget target, String text, File out) throws Exception {
+        Config cfg = Config.load(ctx);
         JSONObject body = new JSONObject();
-        body.put("model", cfg.ttsModel);
-        body.put("voice", cfg.ttsVoice);
+        body.put("model", target.model.isEmpty() ? cfg.ttsModel : target.model);
+        body.put("voice", target.voice.isEmpty() ? cfg.ttsVoice : target.voice);
         body.put("input", text);
         body.put("speed", cfg.ttsSpeed);
         body.put("response_format", "mp3");
@@ -431,7 +470,7 @@ public class SpeechEngine {
         // 共用固定 ".part" 会把文件写坏。每个线程写自己的临时文件，最后原子 rename 覆盖。
         File tmp = new File(out.getAbsolutePath() + "." + Thread.currentThread().getId() + ".part");
         try {
-            conn = (HttpURLConnection) new URL(cfg.ttsUrl).openConnection();
+            conn = (HttpURLConnection) new URL(target.url).openConnection();
             conn.setRequestMethod("POST");
             // 和 Http 一样：老系统的根库不认新证书，TTS 走 HTTPS 时也要补额外根
             if (conn instanceof javax.net.ssl.HttpsURLConnection) {
@@ -442,8 +481,8 @@ public class SpeechEngine {
             conn.setReadTimeout(30000);
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
-            if (cfg.ttsKey != null && !cfg.ttsKey.trim().isEmpty()) {
-                conn.setRequestProperty("Authorization", "Bearer " + cfg.ttsKey.trim());
+            if (target.key != null && !target.key.trim().isEmpty()) {
+                conn.setRequestProperty("Authorization", "Bearer " + target.key.trim());
             }
             OutputStream os = conn.getOutputStream();
             os.write(payload);
@@ -526,7 +565,9 @@ public class SpeechEngine {
         return ct.startsWith("audio/");
     }
 
-    private File fileFor(Config cfg, String text) {        String key = cfg.ttsUrl + "|" + cfg.ttsModel + "|" + cfg.ttsVoice + "|" + cfg.ttsSpeed + "|" + text;
+    private File fileFor(VoiceProfiles.TtsTarget target, String text) {
+        String key = target.id + "|" + target.url + "|" + target.model + "|" + target.voice
+                + "|" + target.key.hashCode() + "|" + text;
         String name;
         try {
             MessageDigest md = MessageDigest.getInstance("MD5");
@@ -601,8 +642,14 @@ public class SpeechEngine {
         });
     }
 
-    private boolean isConfigured(Config c) {
-        return c.ttsUrl != null && !c.ttsUrl.trim().isEmpty();
+    /** 最近一次真正出声的配置 id（试听结果里告诉用户到底用的是哪一份）。 */
+    public String lastTargetId() {
+        return lastTargetId;
+    }
+
+    /** 最近一次真正出声的配置名。 */
+    public String lastTargetName() {
+        return lastTargetName;
     }
 
     public String stateJson() {
@@ -610,6 +657,8 @@ public class SpeechEngine {
             JSONObject o = new JSONObject();
             o.put("configured", isConfigured());
             o.put("state", status());
+            o.put("engine", lastTargetId);
+            o.put("engineName", lastTargetName);
             o.put("lastFirstAudioMs", lastFirstAudioMs);
             o.put("lastError", lastError);
             String t = lastText == null ? "" : lastText;

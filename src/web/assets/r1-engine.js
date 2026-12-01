@@ -138,6 +138,8 @@
       llmReasoning: 'none',
       llmSystemPrompt: '你是斐讯 R1 智能音箱的语音助手“小讯”。回答要口语化、简短自然，控制在两三句话以内，不要用 markdown。',
       ttsEngine: 'openai',
+      ttsActive: 'auto',
+      ttsProfiles: [],
       ttsUrl: '',
       hasTtsKey: false,
       ttsModel: 'grok-tts',
@@ -157,6 +159,8 @@
       weatherJwtKey: '',
       weatherJwtPub: '',
       asrEngine: 'native',
+      asrActive: 'auto',
+      asrProfiles: [],
       asrUrl: ''
     }
   };
@@ -660,6 +664,8 @@
           c.llmSystemPrompt = cfg.systemPrompt || c.llmSystemPrompt;
           c.hasKey = !!cfg.hasKey;
           c.ttsEngine = cfg.ttsEngine || c.ttsEngine;
+          c.ttsActive = cfg.ttsActive || 'auto';
+          c.ttsProfiles = Array.isArray(cfg.ttsProfiles) ? cfg.ttsProfiles : [];
           c.ttsUrl = cfg.ttsUrl || '';
           c.ttsModel = cfg.ttsModel || c.ttsModel;
           c.ttsVoice = cfg.ttsVoice || c.ttsVoice;
@@ -682,6 +688,8 @@
           c.weatherJwtKey = cfg.weatherJwtKey || '';
           c.weatherJwtPub = cfg.weatherJwtPub || '';
           c.asrEngine = cfg.asrEngine || 'native';
+          c.asrActive = cfg.asrActive || 'auto';
+          c.asrProfiles = Array.isArray(cfg.asrProfiles) ? cfg.asrProfiles : [];
           c.asrUrl = cfg.asrUrl || '';
           try {
             R1.cloudFlags = R1.computeCloudFlags(cfg);
@@ -1677,6 +1685,10 @@
       if (patch.llmSystemPrompt !== undefined) c.llmSystemPrompt = patch.llmSystemPrompt;
       if (patch.llmApiKey) c.hasKey = true;
       if (patch.ttsEngine !== undefined) c.ttsEngine = patch.ttsEngine;
+      if (patch.ttsActive !== undefined) c.ttsActive = patch.ttsActive;
+      if (patch.ttsProfiles !== undefined) c.ttsProfiles = patch.ttsProfiles;
+      if (patch.asrActive !== undefined) c.asrActive = patch.asrActive;
+      if (patch.asrProfiles !== undefined) c.asrProfiles = patch.asrProfiles;
       if (patch.ttsVoice !== undefined) c.ttsVoice = patch.ttsVoice;
       if (patch.ttsModel !== undefined) c.ttsModel = patch.ttsModel;
       if (patch.ttsUrl !== undefined) c.ttsUrl = patch.ttsUrl;

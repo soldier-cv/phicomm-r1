@@ -9,8 +9,8 @@
   <link rel="icon" type="image/x-icon" href="../assets/favicon.ico">
   <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
   <title>R1 · 设置</title>
-  <link rel="stylesheet" href="../assets/fonts.css?v=0.6.0">
-  <link rel="stylesheet" id="r1ThemeCss" href="../assets/blackgold.css?v=0.6.0">
+  <link rel="stylesheet" href="../assets/fonts.css?v=0.7.0">
+  <link rel="stylesheet" id="r1ThemeCss" href="../assets/blackgold.css?v=0.7.0">
   <script src="../assets/r1-theme.js"></script>
 </head>
 <body class="bg-surface font-body-md text-body-md text-on-surface flex flex-col min-h-screen" id="mobileBodyRoot">
@@ -85,46 +85,15 @@
       <section data-mcfg="form" class="bg-gradient-to-b from-surface-container-high/90 to-surface-container-low/95 rounded-[22px] p-4 shadow-md border border-primary/25 flex flex-col gap-3">
         <div class="flex items-center justify-between">
           <span class="font-headline-sm text-headline-sm text-on-surface font-semibold">语音</span>
-          <button id="mBtnTestTts" class="btn-gold">试听</button>
+          <span class="font-label-xs text-label-xs text-secondary font-mono">合成 / 识别</span>
         </div>
 
-        <!-- 合成：文本 → 声音 -->
-        <div class="flex flex-col gap-2">
-          <span class="font-label-xs text-label-xs text-primary font-mono">合成</span>
-          <select id="mCfgTtsEngine" class="r1-select">
-            <option value="native">原厂语音</option>
-            <option value="openai">自建语音</option>
-          </select>
-          <div id="mTtsCustom" class="flex flex-col gap-2" style="display:none">
-            <input id="mCfgVoice" type="text" list="mTtsVoicePresets" placeholder="音色" class="bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface font-mono focus:outline-none">
-            <datalist id="mTtsVoicePresets">
-              <option value="zh-CN-XiaoxiaoNeural"></option>
-              <option value="zh-CN-YunxiNeural"></option>
-              <option value="alloy"></option>
-              <option value="nova"></option>
-            </datalist>
-            <input id="mCfgTtsModel" type="text" placeholder="语音模型" class="bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface font-mono focus:outline-none">
-            <input id="mCfgTtsUrl" type="text" placeholder="语音地址" class="bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface font-mono focus:outline-none">
-            <input id="mCfgTtsKey" type="password" placeholder="语音密钥" class="bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface font-mono focus:outline-none">
-          </div>
-          <input id="mCfgTtsSpeed" type="number" step="0.1" min="0.5" max="2" placeholder="播报语速" class="bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface font-mono focus:outline-none">
-        </div>
+        <!-- 合成 / 识别：多配置选择与试听由 assets/voice-profiles.js 统一渲染 -->
+        <div id="mVoiceBlock" class="flex flex-col gap-3"></div>
 
-        <!-- 识别：声音 → 文本 -->
-        <div class="flex flex-col gap-2 pt-2 border-t border-white/5">
-          <span class="font-label-xs text-label-xs text-primary font-mono">识别</span>
-          <select id="mCfgAsrEngine" class="r1-select">
-            <option value="native">原厂识别</option>
-            <option value="self">自建识别</option>
-          </select>
-          <!-- 三个控件挤一行会把页面撑宽，固定定位的底栏第 4 格就被挤出屏幕；窄屏改成两段 -->
-          <div id="mAsrCustom" class="flex flex-col gap-2" style="display:none">
-            <input id="mCfgAsrUrl" type="text" placeholder="网关地址 http://192.168.1.100:8720" class="w-full min-w-0 bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface font-mono focus:outline-none">
-            <div class="flex items-center gap-2">
-              <input id="mCfgAsrToken" type="password" placeholder="网关令牌" class="flex-1 min-w-0 bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface font-mono focus:outline-none">
-              <button type="button" id="mBtnTestAsr" class="btn-gold shrink-0">用量</button>
-            </div>
-          </div>
+        <div class="flex items-center gap-2">
+          <span class="font-label-xs text-label-xs text-secondary font-mono shrink-0">播报语速</span>
+          <input id="mCfgTtsSpeed" type="number" step="0.1" min="0.5" max="2" placeholder="1.0" class="flex-1 min-w-0 bg-surface-container-lowest rounded-2xl px-3.5 py-2 border border-primary/25 text-body-sm text-on-surface font-mono focus:outline-none">
         </div>
 
         <!-- 交互配置：与识别引擎无关的播报/拾音行为 -->
@@ -300,7 +269,8 @@
     </div>
   </nav>
 
-  <script src="../assets/r1-engine.js?v=0.6.0"></script>
+  <script src="../assets/r1-engine.js?v=0.7.0"></script>
+  <script src="../assets/voice-profiles.js?v=0.7.0"></script>
   <script>
     R1.onStateChange(function(st) {
       const modeEl = document.getElementById('mHdrModeText');
@@ -324,7 +294,8 @@
       function mobileCfgSig(c) {
         return JSON.stringify([
           c.llmProvider, c.llmModel, c.llmBaseUrl, c.llmSystemPrompt, c.hasKey,
-          c.ttsEngine, c.ttsVoice, c.ttsUrl, c.ttsModel, c.autoSpeak, c.continuousChat, c.earlyEndpoint, c.ttsSpeed,
+          c.ttsActive, c.ttsProfiles, c.ttsSpeed, c.autoSpeak, c.continuousChat, c.earlyEndpoint,
+          c.asrActive, c.asrProfiles,
           c.haUrl, c.hasHaToken, c.weatherCity, c.weatherHost, c.hasWeatherKey
         ]);
       }
@@ -366,18 +337,8 @@
         document.getElementById('mCfgModel').value = c.llmModel || '';
         document.getElementById('mCfgReasoning').value = c.llmReasoning || 'none';
         document.getElementById('mCfgPrompt').value = c.llmSystemPrompt || '';
-        document.getElementById('mCfgTtsEngine').value = c.ttsEngine || 'native';
-        mApplyVoiceFields();
-        document.getElementById('mCfgAsrEngine').value = c.asrEngine || 'native';
-        mApplyVoiceFields();
-        document.getElementById('mCfgAsrUrl').value = c.asrUrl || '';
-        mApplySecretMask('mCfgAsrToken', !!c.hasAsrToken);
-        document.getElementById('mCfgVoice').value = c.ttsVoice || 'zh-CN-XiaoxiaoNeural';
-        document.getElementById('mCfgTtsModel').value = c.ttsModel || '';
-        document.getElementById('mCfgTtsUrl').value = c.ttsUrl || '';
-        document.getElementById('mCfgTtsKey').placeholder = 'TTS 密钥（可选）';
-        mApplySecretMask('mCfgTtsKey', !!c.hasTtsKey);
         document.getElementById('mCfgTtsSpeed').value = c.ttsSpeed || 1.0;
+        if (window.R1Voice) window.R1Voice.load(c);
         document.getElementById('mCfgAutoSpeak').checked = !!c.autoSpeak;
         document.getElementById('mCfgContinuous').checked = !!c.continuousChat;
         document.getElementById('mCfgEarlyEndpoint').checked = !!c.earlyEndpoint;
@@ -402,13 +363,6 @@
           llmModel: document.getElementById('mCfgModel').value.trim(),
           reasoningEffort: document.getElementById('mCfgReasoning').value,
           llmSystemPrompt: document.getElementById('mCfgPrompt').value.trim(),
-          ttsEngine: document.getElementById('mCfgTtsEngine').value,
-          asrEngine: document.getElementById('mCfgAsrEngine').value,
-          asrUrl: document.getElementById('mCfgAsrUrl').value.trim(),
-          asrToken: mSecretValue('mCfgAsrToken'),
-          ttsVoice: document.getElementById('mCfgVoice').value.trim(),
-          ttsModel: document.getElementById('mCfgTtsModel').value.trim(),
-          ttsUrl: document.getElementById('mCfgTtsUrl').value.trim(),
           ttsSpeed: parseFloat(document.getElementById('mCfgTtsSpeed').value) || 1.0,
           autoSpeak: document.getElementById('mCfgAutoSpeak').checked,
           continuousChat: document.getElementById('mCfgContinuous').checked,
@@ -424,10 +378,16 @@
         };
         const k = mSecretValue('mCfgKey');
         if (k) patch.llmApiKey = k;
-        const tk = mSecretValue('mCfgTtsKey');
-        if (tk) patch.ttsKey = tk;
         const tok = mSecretValue('mCfgHaToken');
         if (tok) patch.haToken = tok;
+        // 语音配置列表（含当前选择）：密钥只在现填时带上，留空由设备沿用旧值
+        if (window.R1Voice) {
+          const vp = window.R1Voice.patch();
+          patch.ttsActive = vp.ttsActive;
+          patch.ttsProfiles = vp.ttsProfiles;
+          patch.asrActive = vp.asrActive;
+          patch.asrProfiles = vp.asrProfiles;
+        }
         return patch;
       }
 
@@ -480,12 +440,12 @@
         }
       }
 
-      var mSecretKeys = ['llmApiKey', 'asrToken', 'ttsKey', 'haToken', 'weatherJwtKey'];
+      var mSecretKeys = ['llmApiKey', 'asrToken', 'ttsKey', 'haToken', 'weatherJwtKey', 'key', 'token'];
       var mFieldLabels = {
         llmProvider: '协议', llmModel: '模型', llmBaseUrl: '接口地址', reasoningEffort: '思考',
-        llmSystemPrompt: '人设', llmApiKey: '密钥', ttsEngine: '语音合成', ttsVoice: '音色',
-        ttsModel: '语音模型', ttsUrl: '语音地址', ttsKey: '语音密钥', ttsSpeed: '语速',
-        asrEngine: '语音识别', asrUrl: '识别地址', asrToken: '网关令牌', autoSpeak: '自动播报',
+        llmSystemPrompt: '人设', llmApiKey: '密钥', ttsActive: '语音合成选择', ttsProfiles: '语音合成配置',
+        ttsSpeed: '语速',
+        asrActive: '语音识别选择', asrProfiles: '语音识别配置', autoSpeak: '自动播报',
         continuousChat: '连续对话', earlyEndpoint: '提前判停', haUrl: '家居地址', haToken: '家居令牌',
         weatherCity: '城市', weatherHost: '天气域名', weatherAuth: '天气鉴权', weatherJwtIss: '开发者 ID',
         weatherJwtProjectId: '项目 ID', weatherJwtKeyId: '凭据 ID', weatherJwtKey: '天气私钥'
@@ -587,7 +547,8 @@
         } else {
           savedSnapshot = null;
           job = R1.updateConfig(mCollectPatch()).then(function () {
-            ['mCfgKey', 'mCfgTtsKey', 'mCfgHaToken', 'mCfgAsrToken'].forEach(function (id) { mApplySecretMask(id, true); });
+            ['mCfgKey', 'mCfgHaToken'].forEach(function (id) { mApplySecretMask(id, true); });
+            if (window.R1Voice) window.R1Voice.afterSave();
           });
         }
         Promise.resolve(job).catch(function (e) {
@@ -621,14 +582,14 @@
         mSaveChanges(this);
       });
       
-       function mApplyVoiceFields() {
-         const tts = document.getElementById('mCfgTtsEngine').value;
-         const asr = document.getElementById('mCfgAsrEngine').value;
-         document.getElementById('mTtsCustom').style.display = tts === 'native' ? 'none' : '';
-         document.getElementById('mAsrCustom').style.display = asr === 'self' ? '' : 'none';
-       }
-       document.getElementById('mCfgTtsEngine').addEventListener('change', mApplyVoiceFields);
-       document.getElementById('mCfgAsrEngine').addEventListener('change', mApplyVoiceFields);
+      // 语音合成/识别：多配置编辑与试听由 assets/voice-profiles.js 统一实现（与桌面端共用）
+      if (window.R1Voice) {
+        window.R1Voice.mount({
+          root: 'mVoiceBlock',
+          mobile: true,
+          onChange: function () { formDirty = true; mRefreshCfgDirty(); }
+        });
+      }
        document.getElementById('mBtnSpeakerHost').addEventListener('click', function() {
          if (location.port === '8686') { R1.toast('当前就开在这台音箱上'); return; }
          R1.promptSpeakerHost();
@@ -643,7 +604,7 @@
       mLoadConfigFile();
       [
         'mCfgBaseUrl', 'mCfgModel', 'mCfgKey', 'mCfgPrompt',
-        'mCfgTtsEngine', 'mCfgAsrEngine', 'mCfgAsrUrl', 'mCfgAsrToken', 'mCfgVoice', 'mCfgTtsModel', 'mCfgTtsUrl', 'mCfgTtsSpeed', 'mCfgAutoSpeak', 'mCfgContinuous', 'mCfgEarlyEndpoint',
+        'mCfgTtsSpeed', 'mCfgAutoSpeak', 'mCfgContinuous', 'mCfgEarlyEndpoint',
         'mCfgHaUrl', 'mCfgHaToken', 'mCfgWeatherCity', 'mCfgWeatherHost',
         'mCfgWeatherJwtIss', 'mCfgWeatherJwtProjectId', 'mCfgWeatherJwtKeyId', 'mCfgWeatherJwtKey'
       ].forEach(function (id) {
@@ -689,39 +650,7 @@
           .catch(function (e) { R1.toast('测试失败：' + e.message, 'err'); });
       });
 
-      // 试听走真实测试接口：原厂语音没有首音耗时，不能显示 undefinedms
-      document.getElementById('mBtnTestTts').addEventListener('click', function () {
-        R1.toast('正在合成并播放…');
-        R1.request('POST', '/api/v1/tts/test', { text: '斐讯 R1 语音合成测试正常。' }, 25000)
-          .then(function (res) {
-            if (res.engine === 'native') {
-              R1.toast('已用原厂语音播报（没有首音耗时）', 'ok');
-            } else {
-              const ms = (typeof res.firstAudioMs === 'number' && res.firstAudioMs >= 0) ? (res.firstAudioMs + 'ms') : '未测到';
-              R1.toast('已播放 · 首音 ' + ms, 'ok');
-            }
-          })
-          .catch(function (e) { R1.toast('试听失败：' + e.message, 'err'); });
-      });
-
-      // 自建 ASR 网关健康检查
-      const mBtnTestAsr = document.getElementById('mBtnTestAsr');
-      if (mBtnTestAsr) {
-        mBtnTestAsr.addEventListener('click', function() {
-          const url = document.getElementById('mCfgAsrUrl').value.trim();
-          const tok = mSecretValue('mCfgAsrToken');
-          R1.toast('正在读取网关用量 …');
-          R1.request('GET', '/api/v1/asr/health?url=' + encodeURIComponent(url) + '&token=' + encodeURIComponent(tok), null, 15000)
-            .then(function(res) {
-              if (res.ok) {
-                R1.toast('用量 · 账单月 ' + (res.billingMonth || '?') + ' · 重置 ' + (res.resetDate || '?') + (res.hasToken ? '' : ' · 未设令牌'), 'ok');
-              } else {
-                R1.toast('网关不可用：' + (res.error || ''), 'err');
-              }
-            })
-            .catch(function(e) { R1.toast('网关不可用：' + e.message, 'err'); });
-        });
-      }
+      // 试听与网关测试：由 assets/voice-profiles.js 统一处理（带页面里还没保存的参数）
 
       // 移动端天气测试：分别测「和风」和「通用源」，避免分不清是谁答的
       function mTestWeather(provider) {

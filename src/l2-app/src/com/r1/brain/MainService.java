@@ -407,19 +407,17 @@ public class MainService extends Service {
     /** 开机读一次整合网关的用量快照（GET /usage 不算次数），便于从日志确认剩余额度。 */
     private void reportAsrUsage() {
         final Config c = Config.load(this);
-        if (c.asrUrl == null || c.asrUrl.trim().isEmpty()) {
-            Log.i(TAG, "未配置 ASR 地址，跳过用量查询");
-            return;
-        }
-        if (c.asrEngine != null && !c.asrEngine.isEmpty() && !"self".equals(c.asrEngine)) {
-            Log.i(TAG, "ASR 引擎不是 self，跳过用量查询: " + c.asrEngine);
+        final VoiceProfiles.AsrTarget target = VoiceProfiles.effectiveAsr(c);
+        if (target == null) {
+            Log.i(TAG, "未配置可用的 ASR 网关，跳过用量查询");
             return;
         }
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
-                    Log.i(TAG, "ASR 网关用量: " + AsrClient.health(c.asrUrl, c.asrToken));
+                    Log.i(TAG, "ASR 网关「" + target.label() + "」用量: "
+                            + AsrClient.health(target.url, target.token));
                 } catch (Throwable t) {
                     Log.w(TAG, "ASR 用量查询失败: " + t);
                 }
@@ -818,8 +816,10 @@ public class MainService extends Service {
         // 录音到手，幽灵会话不成立：撤掉短兜底（90 秒总兜底仍由 VoiceSession 自己管）
         mainHandler.removeCallbacks(noAudioEnd);
         final Config cfg = Config.load(this);
-        if (!AsrClient.isConfigured(cfg)) {
-            Log.w(TAG, "收到录音但没启用自建 ASR，忽略: " + path);
+        // 自动模式会按列表顺序逐个试；空列表表示用户选了原厂识别（原厂云端已停服）
+        final java.util.List<VoiceProfiles.AsrTarget> chain = VoiceProfiles.asrChain(cfg);
+        if (chain.isEmpty()) {
+            Log.w(TAG, "收到录音但没有可用的 ASR 配置，忽略: " + path);
             // 语音路径必须有语音反馈；也要收尾，否则唤醒时暂停的音乐要等 90 秒兜底
             speak("语音识别还没有配置，请在设置页填好识别服务地址。", false);
             return;
@@ -851,7 +851,12 @@ public class MainService extends Service {
                     // 诊断用：录音到底是静音、太小，还是真的有声音。没有 adb 时
                     // 只能靠这条日志判断（/api/v1/logs 就能看到）。
                     Log.i(TAG, "录音诊断: " + describeAudio(audio));
-                    AsrClient.Result r = AsrClient.transcribe(cfg, audio);
+                    AsrClient.Result r = transcribeWithFailover(chain, audio);
+                    if (r == null) {
+                        // 所有配置都失败：当成没听清收尾，不要把用户晾在等待态
+                        heardNothingOrEnd();
+                        return;
+                    }
                     String text = r.text == null ? "" : r.text.trim();
                     if (text.isEmpty()) {
                         Log.i(TAG, "自建 ASR 返回空文本（" + r.endpoint + "）");
@@ -882,8 +887,37 @@ public class MainService extends Service {
     }
 
     /**
-     * 一句话描述这段 WAV：时长、峰值、均方根。
+     * 按配置列表依次转写：自动模式下上一个网关失败就换下一个，全部失败返回 {@code null}。
      *
+     * <p>额度用尽（QUOTA_EXCEEDED）不重试，也不换下一个 gateway：换过去只是把另一份额度烧掉，
+     * 而且用户需要听到「本月额度用完」这句明确提示，不是「没听清」。
+     *
+     * @param chain 候选配置（按优先级）
+     * @param audio 录音
+     * @return 第一个成功的转写结果；全部失败返回 null
+     * @throws AsrClient.QuotaExceededException 任一网关报告额度用尽
+     */
+    private AsrClient.Result transcribeWithFailover(java.util.List<VoiceProfiles.AsrTarget> chain, byte[] audio)
+            throws AsrClient.QuotaExceededException {
+        String lastError = null;
+        for (VoiceProfiles.AsrTarget t : chain) {
+            try {
+                AsrClient.Result r = AsrClient.transcribe(t, audio);
+                VoiceProfiles.rememberAsr(t.id);
+                return r;
+            } catch (AsrClient.QuotaExceededException qe) {
+                throw qe;
+            } catch (Throwable e) {
+                lastError = e.getMessage() == null ? e.toString() : e.getMessage();
+                Log.w(TAG, "ASR 网关「" + t.label() + "」失败：" + lastError);
+            }
+        }
+        Log.w(TAG, "ASR 全部配置都失败：" + lastError);
+        return null;
+    }
+
+    /**
+     * 一句话描述这段 WAV：时长、峰值、均方根。
      * <p>用来区分三种「没听清」：静音（peak 极低）、太短（<0.5 秒）、
      * 有声音但被截断。三者修法完全不同，日志里必须先能分开——没有 adb 时
      * 这是唯一的现场证据（`/api/v1/logs` 就能看到）。
@@ -979,10 +1013,8 @@ public class MainService extends Service {
         // 播报要占用喇叭：网页播报/闹钟会临时暂停音乐或投屏，播完再还回去。
         // 语音轮里音乐/投屏已被唤醒让路挂起，这里只是登记代次，结束时不重复恢复。
         speechToken = PlaybackArbiter.get().beginSpeech(voiceTurn ? "语音播报" : "旁路播报");
-        Config cfg = Config.load(this);
-        boolean nativeVoice = "native".equals(cfg.ttsEngine);
-
-        if (!nativeVoice && speech != null && speech.isConfigured()) {
+        // 自动模式有可用配置就走 HTTP TTS；选了原厂、或一条可用配置都没有时，直接念原厂
+        if (speech != null && speech.isConfigured()) {
             // 不论要不要续听都必须挂回调：失败时 onError 是唯一会去走原厂 TTS 兜底的地方
             // （以前不续听时回调为 null，HTTP TTS 一挂就整句没声音）。
             // speak() 返回 false 时 onError 也会被投递，所以这里不再另外兜底。

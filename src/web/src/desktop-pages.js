@@ -1133,93 +1133,17 @@ function getDesktopSettings() {
 
               <div class="r1-col" style="gap:14px;">
 
-                <!-- 合成：文本 → 声音。试听属于合成，不放在识别里 -->
+                <!-- 语音合成 / 语音识别：多配置选择与试听由 assets/voice-profiles.js 统一渲染 -->
+                <div id="cfgVoiceBlock"></div>
+
+                <!-- 播报语速是全局偏好（对所有语音配置生效），不放在某一份配置里 -->
                 <div class="r1-subcard">
-                  <div class="r1-group-title">合成 · 语音输出</div>
-                  <div class="r1-form-grid">
-                    <div class="r1-field">
-                      <label class="r1-label" for="cfgTtsEngine">语音合成引擎 (TTS)</label>
-                      <select id="cfgTtsEngine" class="r1-select">
-                        <option value="native">原厂语音</option>
-                        <option value="openai">自建语音 (OpenAI 兼容)</option>
-                        <option value="edge">Edge 语音</option>
-                      </select>
-                    </div>
-
-                    <div class="r1-field">
-                      <label class="r1-label" for="cfgTtsSpeed">
-                        <span>播报语速</span>
-                        <span id="ttsSpeedVal" class="r1-mono r1-primary-text">1.0x</span>
-                      </label>
-                      <input id="cfgTtsSpeed" type="range" min="0.6" max="1.8" step="0.1" value="1.0" class="r1-slider" style="--val:33%;">
-                    </div>
-
-                    <!-- 自建 TTS 参数 -->
-                    <div id="ttsCustomFields" class="r1-col-full r1-form-grid" style="display:none;">
-                      <div class="r1-field">
-                        <label class="r1-label" for="cfgTtsVoice">音色</label>
-                        <input id="cfgTtsVoice" type="text" list="ttsVoicePresets" placeholder="zh-CN-XiaoxiaoNeural" class="r1-input r1-mono">
-                        <datalist id="ttsVoicePresets">
-                          <option value="zh-CN-XiaoxiaoNeural"></option>
-                          <option value="zh-CN-YunxiNeural"></option>
-                          <option value="alloy"></option>
-                          <option value="nova"></option>
-                        </datalist>
-                      </div>
-                      <div class="r1-field">
-                        <label class="r1-label" for="cfgTtsModel">语音模型</label>
-                        <input id="cfgTtsModel" type="text" placeholder="模型名" class="r1-input r1-mono">
-                      </div>
-                      <div class="r1-field r1-col-full">
-                        <label class="r1-label" for="cfgTtsUrl">语音接口地址</label>
-                        <input id="cfgTtsUrl" type="text" placeholder="https://example.com/v1/audio/speech" class="r1-input r1-mono">
-                      </div>
-                      <div class="r1-field r1-col-full">
-                        <label class="r1-label" for="cfgTtsKey">语音密钥（可选）</label>
-                        <input id="cfgTtsKey" type="password" placeholder="服务需要 Bearer 令牌时填写" class="r1-input r1-mono" autocomplete="off">
-                      </div>
-                    </div>
-
-                    <div class="r1-field r1-col-full">
-                      <label class="r1-label" for="cfgTtsSample">试听文本</label>
-                      <div class="r1-row" style="gap:10px;">
-                        <input id="cfgTtsSample" type="text" value="斐讯 R1 语音合成测试正常。" class="r1-input r1-flex-1">
-                        <button type="button" id="btnTestTts" class="r1-btn r1-btn-tonal">立即试听</button>
-                      </div>
-                    </div>
-                    <div id="ttsTestResult" class="r1-col-full r1-result-box r1-hidden"></div>
-                  </div>
-                </div>
-
-                <!-- 识别：声音 → 文本 -->
-                <div id="asrBlock" class="r1-subcard">
-                  <div class="r1-group-title">识别 · 语音输入</div>
-                  <div class="r1-form-grid">
-                    <div class="r1-field r1-col-full">
-                      <label class="r1-label" for="cfgAsrEngine">语音识别引擎 (ASR)</label>
-                      <select id="cfgAsrEngine" class="r1-select">
-                        <option value="native">原厂识别</option>
-                        <option value="self">自建 ASR 网关</option>
-                      </select>
-                    </div>
-
-                    <div id="asrCustomFields" class="r1-col-full r1-form-grid" style="display:none;">
-                      <div class="r1-field">
-                        <label class="r1-label" for="cfgAsrUrl">ASR 网关地址</label>
-                        <input id="cfgAsrUrl" type="text" placeholder="http://192.168.1.100:8720" class="r1-input r1-mono">
-                      </div>
-                      <div class="r1-field">
-                        <label class="r1-label" for="cfgAsrToken">网关令牌 (X-API-Key)</label>
-                        <input id="cfgAsrToken" type="password" placeholder="留空表示不修改" class="r1-input r1-mono" autocomplete="off">
-                      </div>
-                      <div class="r1-col-full r1-row-wrap">
-                        <button type="button" id="btnTestAsrHealth" class="r1-btn r1-btn-tonal r1-btn-sm">查看网关用量</button>
-                        <button type="button" id="btnTestAsrWav" class="r1-btn r1-btn-outlined r1-btn-sm">上传 WAV 识别测试</button>
-                        <input type="file" id="asrWavFile" accept=".wav,audio/wav" class="r1-hidden">
-                        <span id="cfgAsrTokenHint" class="r1-hint">16kHz · 单声道</span>
-                      </div>
-                      <div id="asrTestResult" class="r1-col-full r1-result-box r1-hidden"></div>
-                    </div>
+                  <div class="r1-field r1-col-full">
+                    <label class="r1-label" for="cfgTtsSpeed">
+                      <span>播报语速</span>
+                      <span id="ttsSpeedVal" class="r1-mono r1-primary-text">1.0x</span>
+                    </label>
+                    <input id="cfgTtsSpeed" type="range" min="0.6" max="1.8" step="0.1" value="1.0" class="r1-slider" style="--val:33%;">
                   </div>
                 </div>
 
@@ -1558,14 +1482,14 @@ function getDesktopSettings() {
         }
       }
 
-      function applyVoiceFields() {
-        var tts = document.getElementById('cfgTtsEngine').value;
-        var asr = document.getElementById('cfgAsrEngine').value;
-        document.getElementById('ttsCustomFields').style.display = (tts === 'native') ? 'none' : 'grid';
-        document.getElementById('asrCustomFields').style.display = (asr === 'self') ? 'grid' : 'none';
+      // 语音合成/识别的多配置编辑由 assets/voice-profiles.js 统一实现（桌面与移动共用）
+      if (window.R1Voice) {
+        window.R1Voice.mount({
+          root: 'cfgVoiceBlock',
+          mobile: false,
+          onChange: function () { formDirty = true; refreshCfgDirty(); }
+        });
       }
-      document.getElementById('cfgTtsEngine').addEventListener('change', applyVoiceFields);
-      document.getElementById('cfgAsrEngine').addEventListener('change', applyVoiceFields);
 
       function syncSpeedVisual(val) {
         var v = parseFloat(val) || 1.0;
@@ -1582,14 +1506,7 @@ function getDesktopSettings() {
           llmBaseUrl: document.getElementById('cfgLlmBaseUrl').value.trim(),
           reasoningEffort: document.getElementById('cfgLlmReasoning').value,
           llmSystemPrompt: document.getElementById('cfgLlmPrompt').value.trim(),
-          ttsEngine: document.getElementById('cfgTtsEngine').value,
-          ttsVoice: document.getElementById('cfgTtsVoice').value.trim(),
-          ttsModel: document.getElementById('cfgTtsModel').value.trim(),
-          ttsUrl: document.getElementById('cfgTtsUrl').value.trim(),
           ttsSpeed: parseFloat(document.getElementById('cfgTtsSpeed').value) || 1.0,
-          asrEngine: document.getElementById('cfgAsrEngine').value,
-          asrUrl: document.getElementById('cfgAsrUrl').value.trim(),
-          asrToken: secretValue('cfgAsrToken'),
           autoSpeak: !!document.getElementById('cfgAutoSpeak').checked,
           continuousChat: !!document.getElementById('cfgContinuous').checked,
           earlyEndpoint: !!document.getElementById('cfgEarlyEndpoint').checked,
@@ -1605,10 +1522,16 @@ function getDesktopSettings() {
         };
         var keyVal = secretValue('cfgLlmApiKey');
         if (keyVal) patch.llmApiKey = keyVal;
-        var ttsKey = secretValue('cfgTtsKey');
-        if (ttsKey) patch.ttsKey = ttsKey;
         var haTok = secretValue('cfgHaToken');
         if (haTok) patch.haToken = haTok;
+        // 语音配置列表（含当前选择）：密钥只在现填时带上，留空由设备沿用旧值
+        if (window.R1Voice) {
+          var vp = window.R1Voice.patch();
+          patch.ttsActive = vp.ttsActive;
+          patch.ttsProfiles = vp.ttsProfiles;
+          patch.asrActive = vp.asrActive;
+          patch.asrProfiles = vp.asrProfiles;
+        }
         return patch;
       }
 
@@ -1626,20 +1549,9 @@ function getDesktopSettings() {
           badge.className = c.hasKey ? 'r1-badge r1-badge-success r1-mono' : 'r1-badge r1-badge-warn';
         }
 
-        document.getElementById('cfgTtsEngine').value = c.ttsEngine || 'native';
-        document.getElementById('cfgTtsVoice').value = c.ttsVoice || 'zh-CN-XiaoxiaoNeural';
-        document.getElementById('cfgTtsModel').value = c.ttsModel || '';
-        document.getElementById('cfgTtsUrl').value = c.ttsUrl || '';
-        applySecretMask('cfgTtsKey', !!c.hasTtsKey);
         document.getElementById('cfgTtsSpeed').value = c.ttsSpeed || 1.0;
         syncSpeedVisual(c.ttsSpeed || 1.0);
-
-        document.getElementById('cfgAsrEngine').value = c.asrEngine || 'native';
-        applyVoiceFields();
-        document.getElementById('cfgAsrUrl').value = c.asrUrl || '';
-        applySecretMask('cfgAsrToken', !!c.hasAsrToken);
-        var asrTokHint = document.getElementById('cfgAsrTokenHint');
-        if (asrTokHint) asrTokHint.textContent = c.hasAsrToken ? '令牌已保存，留空不改' : '未设置令牌（需鉴权网关会返回 401）';
+        if (window.R1Voice) window.R1Voice.load(c);
 
         document.getElementById('cfgAutoSpeak').checked = c.autoSpeak !== false;
         document.getElementById('cfgContinuous').checked = !!c.continuousChat;
@@ -1700,12 +1612,12 @@ function getDesktopSettings() {
         }
       }
 
-      var CFG_SECRET_KEYS = ['llmApiKey', 'asrToken', 'ttsKey', 'haToken', 'weatherJwtKey'];
+      var CFG_SECRET_KEYS = ['llmApiKey', 'asrToken', 'ttsKey', 'haToken', 'weatherJwtKey', 'key', 'token'];
       var CFG_FIELD_LABELS = {
         llmProvider: '协议', llmModel: '模型', llmBaseUrl: '接口地址', reasoningEffort: '思考',
-        llmSystemPrompt: '人设', llmApiKey: '密钥', ttsEngine: '语音合成', ttsVoice: '音色',
-        ttsModel: '语音模型', ttsUrl: '语音地址', ttsKey: '语音密钥', ttsSpeed: '语速',
-        asrEngine: '语音识别', asrUrl: '识别地址', asrToken: '网关令牌', autoSpeak: '自动播报',
+        llmSystemPrompt: '人设', llmApiKey: '密钥', ttsActive: '语音合成选择', ttsProfiles: '语音合成配置',
+        asrActive: '语音识别选择', asrProfiles: '语音识别配置', ttsSpeed: '语速',
+        autoSpeak: '自动播报',
         continuousChat: '连续对话', earlyEndpoint: '提前判停', haUrl: '家居地址', haToken: '家居令牌',
         weatherCity: '城市', weatherHost: '天气域名', weatherAuth: '天气鉴权', weatherJwtIss: '开发者 ID',
         weatherJwtProjectId: '项目 ID', weatherJwtKeyId: '凭据 ID', weatherJwtKey: '天气私钥', weatherJwtPub: '天气公钥'
@@ -1805,7 +1717,8 @@ function getDesktopSettings() {
         } else {
           savedSnapshot = null;
           job = R1.updateConfig(collectPatch()).then(function() {
-            ['cfgLlmApiKey', 'cfgTtsKey', 'cfgHaToken', 'cfgAsrToken'].forEach(function(id) { applySecretMask(id, true); });
+            ['cfgLlmApiKey', 'cfgHaToken'].forEach(function(id) { applySecretMask(id, true); });
+            if (window.R1Voice) window.R1Voice.afterSave();
           });
         }
         Promise.resolve(job).catch(function(e) {
@@ -1855,9 +1768,8 @@ function getDesktopSettings() {
       // 绑定脏检测
       [
         'cfgLlmModel', 'cfgLlmReasoning', 'cfgLlmBaseUrl', 'cfgLlmApiKey', 'cfgLlmPrompt',
-        'cfgTtsEngine', 'cfgTtsVoice', 'cfgTtsModel', 'cfgTtsUrl', 'cfgTtsKey', 'cfgTtsSpeed',
+        'cfgTtsSpeed',
         'cfgAutoSpeak', 'cfgContinuous', 'cfgEarlyEndpoint',
-        'cfgAsrEngine', 'cfgAsrUrl', 'cfgAsrToken',
         'cfgHaUrl', 'cfgHaToken', 'cfgWeatherCity', 'cfgWeatherHost',
         'cfgWeatherJwtIss', 'cfgWeatherJwtProjectId', 'cfgWeatherJwtKeyId', 'cfgWeatherJwtKey'
       ].forEach(function(id) {
@@ -1878,8 +1790,8 @@ function getDesktopSettings() {
       function configSig(c) {
         return JSON.stringify([
           c.llmProvider, c.llmModel, c.llmReasoning, c.llmBaseUrl, c.llmSystemPrompt, c.hasKey,
-          c.ttsEngine, c.ttsVoice, c.ttsModel, c.ttsUrl, c.ttsSpeed, c.autoSpeak, c.continuousChat, c.earlyEndpoint, c.hasTtsKey,
-          c.asrEngine, c.asrUrl, c.hasAsrToken,
+          c.ttsActive, c.ttsProfiles, c.ttsSpeed, c.autoSpeak, c.continuousChat, c.earlyEndpoint,
+          c.asrActive, c.asrProfiles,
           c.haUrl, c.hasHaToken, c.weatherCity, c.weatherHost, c.hasWeatherKey, c.weatherAuth, c.weatherJwtProjectId, c.weatherJwtKeyId, c.hasWeatherJwtKey
         ]);
       }
@@ -1995,74 +1907,8 @@ function getDesktopSettings() {
           });
       });
 
-      // TTS 试听
-      document.getElementById('btnTestTts').addEventListener('click', function() {
-        var text = document.getElementById('cfgTtsSample').value.trim() || '斐讯 R1 语音合成测试正常。';
-        showResult('ttsTestResult', '正在合成并下发音箱播报…', 'info');
-        R1.request('POST', '/api/v1/tts/test', { text: text }, 25000)
-          .then(function(res) {
-            if (res.engine === 'native') {
-              showResult('ttsTestResult', '已用原厂语音播报（本地直出，无首音耗时）', 'ok');
-            } else {
-              var ms = (typeof res.firstAudioMs === 'number' && res.firstAudioMs >= 0) ? (res.firstAudioMs + 'ms') : '未测到';
-              showResult('ttsTestResult', '已播报 · 首音 ' + ms + ' · 端点 ' + (res.endpoint || '（空）'), 'ok');
-            }
-            R1.toast('语音试听正常', 'ok');
-          })
-          .catch(function(e) {
-            showResult('ttsTestResult', '试听失败：' + e.message, 'err');
-            R1.toast('TTS 测试失败：' + e.message, 'err');
-          });
-      });
-
-      // 自建 ASR 健康检查与 WAV 测试
-      document.getElementById('btnTestAsrHealth').addEventListener('click', function() {
-        var url = document.getElementById('cfgAsrUrl').value.trim();
-        var tok = secretValue('cfgAsrToken');
-        showResult('asrTestResult', '正在读取网关用量 /usage …', 'info');
-        R1.request('GET', '/api/v1/asr/health?url=' + encodeURIComponent(url) + '&token=' + encodeURIComponent(tok), null, 15000)
-          .then(function(res) {
-            if (res.ok) {
-              showResult('asrTestResult', '网关可用 · 端点 ' + res.endpoint + ' · 账单月 ' + (res.billingMonth || '?') + ' · 重置日 ' + (res.resetDate || '?') + (res.hasToken ? '' : ' · 未设置令牌'), 'ok');
-              R1.toast('ASR 网关用量已读取', 'ok');
-            } else {
-              showResult('asrTestResult', (res.error || '用量读取失败') + ' · 端点 ' + res.endpoint, 'err');
-            }
-          })
-          .catch(function(e) { showResult('asrTestResult', e.message, 'err'); });
-      });
-
-      document.getElementById('btnTestAsrWav').addEventListener('click', function() {
-        document.getElementById('asrWavFile').click();
-      });
-      document.getElementById('asrWavFile').addEventListener('change', function() {
-        var f = this.files && this.files[0];
-        if (!f) return;
-        if (f.size > 3 * 1024 * 1024) {
-          showResult('asrTestResult', '文件超过 3MB 上限（约 10 秒 16k 单声道 WAV）', 'err');
-          return;
-        }
-        showResult('asrTestResult', '正在上传并识别 ' + f.name + ' …', 'info');
-        var reader = new FileReader();
-        reader.onload = function() {
-          var b64 = String(reader.result || '').split(',')[1] || '';
-          R1.request('POST', '/api/v1/asr/test', { url: document.getElementById('cfgAsrUrl').value.trim(), audio: b64 }, 60000)
-            .then(function(res) {
-              if (res.ok) {
-                var extra = [];
-                if (res.durationMs) extra.push(res.durationMs + 'ms');
-                if (res.engine) extra.push('引擎 ' + res.engine);
-                showResult('asrTestResult', '识别成功 · "' + res.text + '"' + (extra.length ? (' · ' + extra.join(' · ')) : ''), 'ok');
-                R1.toast('识别成功：' + res.text, 'ok');
-              } else {
-                showResult('asrTestResult', (res.error || '识别失败') + ' · ' + (res.endpoint || ''), 'err');
-              }
-            })
-            .catch(function(e) { showResult('asrTestResult', e.message, 'err'); });
-        };
-        reader.readAsDataURL(f);
-        this.value = '';
-      });
+      // TTS 试听与 ASR 网关测试：由 assets/voice-profiles.js 统一处理（与移动端同一套），
+      // 目的之一就是试听时带上页面里还没保存的参数，不用先点保存再试。
 
       // Home Assistant 测试
       document.getElementById('btnTestHa').addEventListener('click', function() {

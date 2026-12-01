@@ -67,24 +67,22 @@ public final class AsrClient {
         }
     }
 
-    /** 是否配置了整合 ASR 网关（self + 地址非空 + 令牌非空，缺令牌会 401）。 */
+    /** 是否有可用的自建 ASR 配置（地址 + 令牌齐备且没被切到原厂识别）。 */
     public static boolean isConfigured(Config cfg) {
-        return cfg != null && "self".equals(cfg.asrEngine)
-                && cfg.asrUrl != null && !cfg.asrUrl.trim().isEmpty()
-                && cfg.asrToken != null && !cfg.asrToken.trim().isEmpty();
+        return !VoiceProfiles.asrChain(cfg).isEmpty();
     }
 
     /**
      * 把一段音频转成文字。
      *
-     * @param cfg   配置（取 asrUrl）
-     * @param audio WAV（带 RIFF 头）或裸 PCM（16k/16bit/单声道）
+     * @param target 本次要用的网关（来自 {@link VoiceProfiles#asrChain}，自动模式下逐个试）
+     * @param audio  WAV（带 RIFF 头）或裸 PCM（16k/16bit/单声道）
      * @return 结果；成功时 text 非空
      * @throws Exception 网络错误或服务端返回错误
      */
-    public static Result transcribe(Config cfg, byte[] audio) throws Exception {
+    public static Result transcribe(VoiceProfiles.AsrTarget target, byte[] audio) throws Exception {
         if (audio == null || audio.length == 0) throw new IllegalArgumentException("音频为空");
-        String base = normalize(cfg.asrUrl);
+        String base = normalize(target.url);
         if (base.isEmpty()) throw new IllegalStateException("没有填写 ASR 网关地址");
         byte[] wav = audio.length > 4 && audio[0] == 'R' && audio[1] == 'I' && audio[2] == 'F' && audio[3] == 'F'
                 ? audio : wavHeader(audio.length, 16000, 1, 16);
@@ -92,7 +90,7 @@ public final class AsrClient {
         // 整合网关统一走 /v1/asr/transcribe：multipart 的 file 字段 + X-API-Key。
         // 不再先试裸 WAV /asr —— 那是旧 SenseVoice 网关的私有接口，新网关没有。
         byte[] multipart = multipart(wav);
-        String token = cfg.asrToken == null ? "" : cfg.asrToken.trim();
+        String token = target.token == null ? "" : target.token.trim();
         Http.Response res = Http.request("POST", base + "/v1/asr/transcribe", multipart,
                 "multipart/form-data; boundary=" + BOUNDARY,
                 Http.headers("X-API-Key", token, "Accept", "application/json"),

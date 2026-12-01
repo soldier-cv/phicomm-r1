@@ -35,6 +35,7 @@ import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URLDecoder;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.Enumeration;
 import java.util.HashMap;
@@ -973,7 +974,20 @@ public class HttpServer {
                 return;
             }
             if (speech == null || !speech.isConfigured()) {
-                send(out, 409, "application/json; charset=utf-8", jsonError("TTS 未配置：请先在设置页填写 TTS 服务端点 URL").getBytes("UTF-8"));
+                // 选了原厂语音（或没有可用配置）：这条「让它说一句」仍要能用，走 L1 播报
+                MainService svc = MainService.get();
+                if (svc == null) {
+                    send(out, 409, "application/json; charset=utf-8",
+                            jsonError("语音服务未运行").getBytes("UTF-8"));
+                    return;
+                }
+                svc.speak(text);
+                JSONObject r = new JSONObject();
+                r.put("ok", true);
+                r.put("engine", "native");
+                r.put("engineName", "原厂语音");
+                r.put("firstAudioMs", -1);
+                send(out, 200, "application/json; charset=utf-8", r.toString().getBytes("UTF-8"));
                 return;
             }
             final CountDownLatch latch = new CountDownLatch(1);
@@ -996,8 +1010,26 @@ public class HttpServer {
             boolean started = false;
             try { started = latch.await(15, TimeUnit.SECONDS); } catch (Throwable ignored) { }
             JSONObject r = new JSONObject();
-            r.put("ok", err[0] == null);
-            if (err[0] != null) r.put("error", err[0]);
+            if (err[0] != null) {
+                // HTTP TTS 整条链路失败：控制台这条「让它说一句」不能就此没声，交给
+                // MainService 走标准兜底（原厂 TTS），失败原因仍如实回给页面。
+                MainService svc = MainService.get();
+                r.put("fallbackToNative", svc != null);
+                r.put("error", err[0]);
+                if (svc != null) {
+                    svc.speak(text);
+                    r.put("ok", true);
+                    r.put("engine", "native");
+                    r.put("engineName", "原厂语音（HTTP TTS 失败后回落）");
+                    r.put("firstAudioMs", -1);
+                    send(out, 200, "application/json; charset=utf-8", r.toString().getBytes("UTF-8"));
+                    return;
+                }
+                r.put("ok", false);
+                send(out, 502, "application/json; charset=utf-8", r.toString().getBytes("UTF-8"));
+                return;
+            }
+            r.put("ok", true);
             r.put("firstAudioMs", firstMs[0]);
             r.put("state", speech.status());
             if (!started && err[0] == null) {
@@ -1006,7 +1038,7 @@ public class HttpServer {
                 r.put("pending", true);
                 r.put("note", "已提交，首帧超过 15 秒，后台继续合成/播放");
             }
-            send(out, err[0] == null ? 200 : 502, "application/json; charset=utf-8", r.toString().getBytes("UTF-8"));
+            send(out, 200, "application/json; charset=utf-8", r.toString().getBytes("UTF-8"));
             return;
         }
         if (path.equals("/api/v1/tts/stop") && method.equals("POST")) {
@@ -1230,7 +1262,10 @@ public class HttpServer {
                     }
                 }
             }
-            if (url == null || url.trim().isEmpty()) url = c.asrUrl;
+            if (url == null || url.trim().isEmpty()) {
+                VoiceProfiles.AsrTarget def = VoiceProfiles.effectiveAsr(c);
+                url = def == null ? "" : def.url;
+            }
             // 令牌优先取请求参数（页面尚未保存时用），否则用已保存的
             String tok = null;
             if (query != null) {
@@ -1241,7 +1276,10 @@ public class HttpServer {
                     }
                 }
             }
-            if (tok == null || tok.trim().isEmpty()) tok = c.asrToken;
+            if (tok == null || tok.trim().isEmpty()) {
+                VoiceProfiles.AsrTarget def = VoiceProfiles.effectiveAsr(c);
+                tok = def == null ? "" : def.token;
+            }
             JSONObject r = new JSONObject();
             r.put("endpoint", AsrClient.normalize(url));
             try {
@@ -1267,20 +1305,34 @@ public class HttpServer {
                 return;
             }
             Config c = Config.load(ctx);
+            // 页面可以带 url/token（还没保存时也能测），也可以指定某一条已保存配置
             String url = req.optString("url", "");
-            if (url.trim().isEmpty()) url = c.asrUrl;
+            String token = req.optString("token", "");
+            String profId = req.optString("profileId", "");
+            if (url.trim().isEmpty()) {
+                VoiceProfiles.AsrTarget t = null;
+                if (!profId.isEmpty()) {
+                    Config tmp = Config.load(ctx);
+                    tmp.asrActive = profId;
+                    t = VoiceProfiles.effectiveAsr(tmp);
+                }
+                if (t == null) t = VoiceProfiles.effectiveAsr(c);
+                url = t == null ? "" : t.url;
+                if (token.trim().isEmpty() && t != null) token = t.token;
+            }
             JSONObject r = new JSONObject();
             r.put("endpoint", AsrClient.normalize(url));
             String b64 = req.optString("audio", "");
             try {
                 if (b64.trim().isEmpty()) {
-                    JSONObject h = AsrClient.health(url, c.asrToken);
+                    JSONObject h = AsrClient.health(url, token);
                     r.put("ok", true);
                     r.put("billingMonth", h.optString("billing_month", ""));
                     r.put("note", "读到用量快照；要验证转写请上传一段 16k 单声道 WAV");
                 } else {
                     byte[] audio = Base64.decode(b64, Base64.DEFAULT);
-                    AsrClient.Result res = AsrClient.transcribe(withAsrUrl(c, url), audio);
+                    VoiceProfiles.AsrTarget target = new VoiceProfiles.AsrTarget("try", "试听", url, token);
+                    AsrClient.Result res = AsrClient.transcribe(target, audio);
                     r.put("ok", !res.text.isEmpty());
                     r.put("text", res.text);
                     r.put("durationMs", res.durationMs);
@@ -1297,12 +1349,15 @@ public class HttpServer {
         // ---- 整合 ASR 网关用量：给页面显示「本月已用 / 剩余」，读 /usage 不计次数 ----
         if (path.equals("/api/v1/asr/quota")) {
             Config c = Config.load(ctx);
+            VoiceProfiles.AsrTarget def = VoiceProfiles.effectiveAsr(c);
+            String quotaUrl = def == null ? "" : def.url;
+            String quotaToken = def == null ? "" : def.token;
             JSONObject r = new JSONObject();
-            r.put("endpoint", AsrClient.normalize(c.asrUrl));
-            String asrTok = c.asrToken == null ? "" : c.asrToken.trim();
+            r.put("endpoint", AsrClient.normalize(quotaUrl));
+            String asrTok = quotaToken == null ? "" : quotaToken.trim();
             r.put("hasToken", !asrTok.isEmpty());
             try {
-                JSONObject h = AsrClient.health(c.asrUrl, c.asrToken);
+                JSONObject h = AsrClient.health(quotaUrl, quotaToken);
                 JSONArray toks = h.optJSONArray("tokens");
                 JSONObject mine = (toks != null && toks.length() > 0) ? toks.optJSONObject(0) : null;
                 r.put("ok", true);
@@ -1558,12 +1613,36 @@ public class HttpServer {
             }
             Config c = Config.load(ctx);
             String text = req.optString("text", "斐讯 R1 语音合成测试正常。");
+            // 页面可以把「还没保存」的选择一起带过来：试听不该要求先点保存
+            String engine = req.optString("engine", "");
+            JSONObject profileReq = req.optJSONObject("profile");
             JSONObject r = new JSONObject();
-            r.put("endpoint", c.ttsUrl);
-            r.put("model", c.ttsModel);
-            r.put("voice", c.ttsVoice);
-            // 选了原厂语音：直接用 L1 的原厂 TTS，和 HTTP TTS 无关
-            if ("native".equals(c.ttsEngine)) {
+
+            List<VoiceProfiles.TtsTarget> chain;
+            if (profileReq != null) {
+                VoiceProfiles.TtsTarget t = VoiceProfiles.ttsTarget(profileReq, VoiceProfiles.parse(c.ttsProfiles));
+                chain = new ArrayList<VoiceProfiles.TtsTarget>();
+                if (t != null && t.usable()) chain.add(t);
+            } else if ("native".equals(engine)) {
+                chain = new ArrayList<VoiceProfiles.TtsTarget>();
+            } else if (!engine.isEmpty()) {
+                // 指定了某个已保存的配置：只测它（临时把选择值换成它再解析）
+                Config tmp = Config.load(ctx);
+                tmp.ttsActive = engine;
+                chain = VoiceProfiles.ttsChain(tmp);
+            } else {
+                chain = VoiceProfiles.ttsChain(c);
+            }
+
+            if (profileReq != null && chain.isEmpty()) {
+                r.put("ok", false);
+                r.put("error", "这条配置还没有有效的接口地址");
+                send(out, 400, "application/json; charset=utf-8", r.toString().getBytes("UTF-8"));
+                return;
+            }
+            // 选了原厂、或自动模式下一条可用配置都没有：实际播报就是原厂，试听也应该走原厂
+            boolean wantNative = "native".equals(engine) || chain.isEmpty();
+            if (wantNative) {
                 MainService svc = MainService.get();
                 if (svc == null) {
                     r.put("ok", false);
@@ -1574,22 +1653,29 @@ public class HttpServer {
                 svc.speak(text);
                 r.put("ok", true);
                 r.put("engine", "native");
+                r.put("engineName", "原厂语音");
                 // 原厂语音不经过 HTTP TTS，没有首音耗时；显式返回 -1，避免前端拼出 "undefinedms"
                 r.put("firstAudioMs", -1);
                 r.put("note", "当前是原厂语音，不走 HTTP 合成，没有首音耗时");
                 send(out, 200, "application/json; charset=utf-8", r.toString().getBytes("UTF-8"));
                 return;
             }
-            if (speech == null || !speech.isConfigured()) {
+            if (chain.isEmpty()) {
                 r.put("ok", false);
-                r.put("error", "TTS 端点未配置（设置页填写 URL 后重试）");
+                r.put("error", "没有可用的 TTS 配置（设置页填好地址后重试）");
                 send(out, 400, "application/json; charset=utf-8", r.toString().getBytes("UTF-8"));
+                return;
+            }
+            if (speech == null) {
+                r.put("ok", false);
+                r.put("error", "TTS 引擎未启动");
+                send(out, 500, "application/json; charset=utf-8", r.toString().getBytes("UTF-8"));
                 return;
             }
             final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
             final String[] errBox = new String[]{null};
             final int[] firstMs = new int[]{-1};
-            boolean started = speech.speak(text, new SpeechEngine.Callback() {
+            boolean started = speech.speakTo(chain, text, new SpeechEngine.Callback() {
                 @Override
                 public void onStarted(int firstAudioMs, int durationMs) {
                     firstMs[0] = firstAudioMs;
@@ -1618,7 +1704,19 @@ public class HttpServer {
                 heard = latch.await(15, java.util.concurrent.TimeUnit.SECONDS);
             } catch (Throwable ignored) {
             }
+            VoiceProfiles.TtsTarget used = chain.get(0);
+            String usedId = speech.lastTargetId();
+            for (VoiceProfiles.TtsTarget t : chain) {
+                if (t.id.equals(usedId)) { used = t; break; }
+            }
             r.put("ok", heard && errBox[0] == null);
+            r.put("engine", used.id);
+            r.put("engineName", used.label());
+            r.put("endpoint", used.url);
+            r.put("model", used.model);
+            r.put("voice", used.voice);
+            r.put("chainSize", chain.size());
+            r.put("auto", profileReq == null && (engine.isEmpty() || "auto".equals(engine)));
             r.put("firstAudioMs", firstMs[0]);
             if (errBox[0] != null) r.put("error", errBox[0]);
             send(out, r.optBoolean("ok", false) ? 200 : 500,
@@ -1941,19 +2039,6 @@ public class HttpServer {
         o.put("volumeMax", volMax);
         o.put("volumePct", Math.round((vol * 100f) / volMax));
         return o.toString();
-    }
-
-    /**
-     * 临时覆盖 ASR 地址（测试页面上还没保存的值用，不落盘）。
-     *
-     * @param c   loaded config
-     * @param url 页面填的地址
-     * @return 同一个对象（只用于本次请求）
-     */
-    private static Config withAsrUrl(Config c, String url) {
-        c.asrEngine = "self";
-        c.asrUrl = url == null ? "" : url.trim();
-        return c;
     }
 
     /** 扫描音箱本地存储目录中的真实音频文件（5 秒缓存，避免轮询时反复扫盘）。 */

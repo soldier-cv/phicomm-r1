@@ -50,6 +50,15 @@ public class Config {
     public String ttsModel = "grok-tts";
     public String ttsVoice = "zh-CN-XiaoxiaoNeural";
     public float ttsSpeed = 1.0f;
+    /**
+     * TTS 配置列表（JSON 数组，格式见 {@link VoiceProfiles}）。
+     *
+     * <p>保存多个自定义端点，页面只需选「自动」或某一个；自动模式下按列表顺序逐个尝试，
+     * 全部失败才回落原厂语音。{@link #ttsUrl} 等单字段是兼容旧版本/导出用的镜像，别只改它们。
+     */
+    public String ttsProfiles = "[]";
+    /** 使用的 TTS 配置：{@code auto} / {@code native} / 配置 id。 */
+    public String ttsActive = VoiceProfiles.AUTO;
     public boolean autoSpeak = true;
     /** 连续对话：语音回复播完后自动再听一句（需要 L1 v3，6 秒没人说话就收场）。 */
     public boolean continuousChat = false;
@@ -112,6 +121,10 @@ public class Config {
     public String asrUrl = "http://192.168.1.100:8720";
     /** 整合网关的调用方令牌（X-API-Key）。明文只存本机，页面只回 hasAsrToken。 */
     public String asrToken = "";
+    /** ASR 配置列表（JSON 数组），与 {@link #ttsProfiles} 同构；asrUrl/asrToken 是兼容镜像。 */
+    public String asrProfiles = "[]";
+    /** 使用的 ASR 配置：{@code auto} / {@code native} / 配置 id。 */
+    public String asrActive = VoiceProfiles.AUTO;
 
     /** 智能家居与和风天气配置。weatherHost 为账号专属 API Host，公共域名已逐步停服。 */    public String haUrl = "";
     public String haToken = "";
@@ -205,6 +218,8 @@ public class Config {
         c.ttsModel = sp.getString("ttsModel", c.ttsModel);
         c.ttsVoice = sp.getString("ttsVoice", c.ttsVoice);
         c.ttsSpeed = sp.getFloat("ttsSpeed", c.ttsSpeed);
+        c.ttsProfiles = sp.getString("ttsProfiles", c.ttsProfiles);
+        c.ttsActive = sp.getString("ttsActive", c.ttsActive);
         c.autoSpeak = sp.getBoolean("autoSpeak", true);
         c.continuousChat = sp.getBoolean("continuousChat", c.continuousChat);
         c.llmTools = sp.getBoolean("llmTools", c.llmTools);
@@ -218,6 +233,8 @@ public class Config {
         // 清数据后语音输入直接不可用（AsrClient.isConfigured 要求非空）。
         c.asrUrl = sp.getString("asrUrl", c.asrUrl);
         c.asrToken = sp.getString("asrToken", c.asrToken);
+        c.asrProfiles = sp.getString("asrProfiles", c.asrProfiles);
+        c.asrActive = sp.getString("asrActive", c.asrActive);
 
         c.haUrl = sp.getString("haUrl", "");
         c.haToken = sp.getString("haToken", "");
@@ -239,7 +256,71 @@ public class Config {
         c.songloftToken = sp.getString("songloftToken", "");
         c.alarms = sp.getString("alarms", "[]");
         c.chatHistoryJson = sp.getString("chatHistoryJson", "[]");
+        c.normalizeVoice();
         return c;
+    }
+
+    /**
+     * 把老版本的单端点参数迁移成「配置列表」，并归一化选择值。
+     *
+     * <p>只在读取时执行：老版本升级、导入旧 config.json 时，已经填好的地址/密钥会被
+     * 包装成列表里的第一条，不会因为换成多配置存储就凭空消失。
+     *
+     * @author xudong.hua,deepseek
+     * @since 2026-12-01
+     */
+    private void normalizeVoice() {
+        JSONArray t = VoiceProfiles.parse(ttsProfiles);
+        if (t.length() == 0) {
+            t = VoiceProfiles.fromLegacyTts(this);
+            if (t.length() > 0) {
+                ttsActive = VoiceProfiles.NATIVE.equals(ttsEngine) ? VoiceProfiles.NATIVE : VoiceProfiles.AUTO;
+            }
+        }
+        ttsProfiles = t.toString();
+        ttsActive = VoiceProfiles.normalizeActive(ttsActive, t);
+
+        JSONArray a = VoiceProfiles.parse(asrProfiles);
+        if (a.length() == 0) {
+            a = VoiceProfiles.fromLegacyAsr(this);
+            if (a.length() > 0) {
+                asrActive = VoiceProfiles.NATIVE.equals(asrEngine) ? VoiceProfiles.NATIVE : VoiceProfiles.AUTO;
+            }
+        }
+        asrProfiles = a.toString();
+        asrActive = VoiceProfiles.normalizeActive(asrActive, a);
+
+        mirrorLegacy();
+    }
+
+    /**
+     * 把「当前选中的配置」镜像到 {@code ttsUrl}/{@code asrUrl} 等单字段。
+     *
+     * <p>这些单字段已经不再是真源（真源是配置列表），但导出、调试入口和还没升级的页面
+     * 仍在读它们；落盘前统一刷新一遍，避免两边说法不一致。
+     */
+    public void mirrorLegacy() {
+        VoiceProfiles.TtsTarget tts = VoiceProfiles.effectiveTts(this);
+        if (tts == null) {
+            ttsEngine = "native";
+            ttsUrl = "";
+        } else {
+            ttsEngine = "openai";
+            ttsUrl = tts.url;
+            ttsKey = tts.key;
+            if (!tts.model.isEmpty()) ttsModel = tts.model;
+            if (!tts.voice.isEmpty()) ttsVoice = tts.voice;
+        }
+
+        VoiceProfiles.AsrTarget asr = VoiceProfiles.effectiveAsr(this);
+        if (asr == null) {
+            asrEngine = "native";
+            asrUrl = "";
+        } else {
+            asrEngine = "self";
+            asrUrl = asr.url;
+            asrToken = asr.token;
+        }
     }
 
     /** 原子读改写：整个「读 → 改 → 写」在进程锁内完成，并发写不会互相覆盖。 */
@@ -259,6 +340,8 @@ public class Config {
     }
 
     private static void saveToSp(Context ctx, Config c) {
+        // 落盘前把「配置列表」的当前选择镜像回单字段，旧版本页面/导出/调试入口读到的仍是真实生效值
+        c.mirrorLegacy();
         ctx.getSharedPreferences(SP, Context.MODE_PRIVATE).edit()
                 .putString("llmProvider", c.llmProvider)
                 .putString("baseUrl", c.baseUrl)
@@ -276,6 +359,8 @@ public class Config {
                 .putString("ttsModel", c.ttsModel)
                 .putString("ttsVoice", c.ttsVoice)
                 .putFloat("ttsSpeed", c.ttsSpeed)
+                .putString("ttsProfiles", c.ttsProfiles)
+                .putString("ttsActive", c.ttsActive)
                 .putBoolean("autoSpeak", c.autoSpeak)
                 .putBoolean("continuousChat", c.continuousChat)
                 .putBoolean("llmTools", c.llmTools)
@@ -287,6 +372,8 @@ public class Config {
                 .putString("asrEngine", c.asrEngine)
                 .putString("asrUrl", c.asrUrl)
                 .putString("asrToken", c.asrToken)
+                .putString("asrProfiles", c.asrProfiles)
+                .putString("asrActive", c.asrActive)
                 .putString("haUrl", c.haUrl)
                 .putString("haToken", c.haToken)
                 .putString("weatherKey", c.weatherKey)
@@ -335,7 +422,11 @@ public class Config {
             o.put("reasoningEffort", nz(reasoningEffort));
             o.put("echoMode", isEchoMode());
             o.put("ttsEngine", nz(ttsEngine));
+            o.put("ttsActive", nz(ttsActive));
+            o.put("ttsProfiles", VoiceProfiles.toJsonArray(VoiceProfiles.parse(ttsProfiles), forExport));
             o.put("asrEngine", nz(asrEngine));
+            o.put("asrActive", nz(asrActive));
+            o.put("asrProfiles", VoiceProfiles.toJsonArray(VoiceProfiles.parse(asrProfiles), forExport));
             o.put("asrUrl", nz(asrUrl));
             o.put("hasAsrToken", !nz(asrToken).trim().isEmpty());
             o.put("ttsUrl", nz(ttsUrl));
@@ -425,26 +516,48 @@ public class Config {
             reasoningEffort = ReasoningEffort.of(o.optString("reasoningEffort", reasoningEffort)).value();
         }
 
-        if (o.has("ttsEngine")) ttsEngine = o.optString("ttsEngine", ttsEngine);
-        if (o.has("ttsUrl")) ttsUrl = o.optString("ttsUrl", ttsUrl);
-        if (o.has("ttsKey") && !masked(o.optString("ttsKey", ""))) ttsKey = o.optString("ttsKey", ttsKey);
-        if (o.has("ttsModel")) ttsModel = o.optString("ttsModel", ttsModel);
-        if (o.has("ttsVoice")) ttsVoice = o.optString("ttsVoice", ttsVoice);
+        // ---- 语音配置列表 ----
+        // 页面提交整份列表：某项没带密钥（留空/掩码）表示「沿用已保存的那份」。
+        if (o.has("ttsProfiles") && o.optJSONArray("ttsProfiles") != null) {
+            ttsProfiles = VoiceProfiles.mergeSecrets(o.optJSONArray("ttsProfiles"),
+                    VoiceProfiles.parse(ttsProfiles)).toString();
+        }
+        if (o.has("asrProfiles") && o.optJSONArray("asrProfiles") != null) {
+            asrProfiles = VoiceProfiles.mergeSecrets(o.optJSONArray("asrProfiles"),
+                    VoiceProfiles.parse(asrProfiles)).toString();
+        }
+        // 单字段继续兼容（旧页面 / 调试入口）：写进列表第一条，列表为空就新建一条。
+        if (o.has("ttsUrl") || o.has("ttsKey") || o.has("ttsModel") || o.has("ttsVoice")) {
+            applyLegacyTts(o);
+        }
+        if (o.has("asrUrl") || o.has("asrToken")) {
+            applyLegacyAsr(o);
+        }
+
+        if (o.has("ttsActive")) {
+            ttsActive = VoiceProfiles.normalizeActive(o.optString("ttsActive", ttsActive),
+                    VoiceProfiles.parse(ttsProfiles));
+        } else if (o.has("ttsEngine") && !o.has("ttsProfiles")) {
+            ttsActive = "native".equals(o.optString("ttsEngine", ttsEngine))
+                    ? VoiceProfiles.NATIVE : VoiceProfiles.AUTO;
+        }
         if (o.has("ttsSpeed")) {
             double speed = o.optDouble("ttsSpeed", ttsSpeed);
             if (Double.isNaN(speed) || speed < 0.5 || speed > 2.0) speed = 1.0;
             ttsSpeed = (float) speed;
         }
 
-        // 语音识别来源：设置页提交的 asrEngine/asrUrl 必须落库。
-        // 曾经漏掉这两个字段，导致选了「自建 ASR」也被静默丢弃，见 docs/22-call-chains.md。
-        if (o.has("asrEngine")) {
-            asrEngine = "self".equals(o.optString("asrEngine", asrEngine)) ? "self" : "native";
+        // 语音识别来源：设置页提交的 asrActive/asrProfiles 必须落库。
+        // 曾经漏掉 asrEngine/asrUrl，导致选了「自建 ASR」也被静默丢弃，见 docs/22-call-chains.md。
+        if (o.has("asrActive")) {
+            asrActive = VoiceProfiles.normalizeActive(o.optString("asrActive", asrActive),
+                    VoiceProfiles.parse(asrProfiles));
+        } else if (o.has("asrEngine") && !o.has("asrProfiles")) {
+            asrActive = "self".equals(o.optString("asrEngine", asrEngine))
+                    ? VoiceProfiles.AUTO : VoiceProfiles.NATIVE;
         }
-        if (o.has("asrUrl")) asrUrl = o.optString("asrUrl", asrUrl);
-        if (o.has("asrToken") && !masked(o.optString("asrToken", ""))) {
-            asrToken = o.optString("asrToken", "").trim();
-        }
+        // 单字段镜像与选择值保持一致（导出、旧页面、调试入口读的都是它）
+        mirrorLegacy();
 
         // Songloft 本地曲库：地址与令牌一起决定这个音源是否激活（见 SongloftProvider.isReady）
         if (o.has("songloftUrl")) songloftUrl = SongloftProvider.normalizeBase(o.optString("songloftUrl", ""));
@@ -523,9 +636,63 @@ public class Config {
         if (weatherKey != null && weatherKey.length() > 1024) weatherKey = weatherKey.substring(0, 1024);
     }
 
+    /**
+     * 兼容旧的单字段写入：把 {@code ttsUrl/ttsKey/ttsModel/ttsVoice} 落到列表第一条。
+     *
+     * <p>老页面、调试广播和导入旧配置都还在用这些字段；列表为空时按提交值新建一条，
+     * 这样两种写法指向的是同一份数据，不会出现「页面显示 A、实际播报 B」。
+     */
+    private void applyLegacyTts(JSONObject o) {
+        JSONArray arr = VoiceProfiles.parse(ttsProfiles);
+        JSONObject p = arr.optJSONObject(0);
+        boolean created = false;
+        try {
+            if (p == null) {
+                String url = o.optString("ttsUrl", "").trim();
+                if (url.isEmpty()) return;
+                p = new JSONObject();
+                p.put("id", "tts-1");
+                p.put("name", "默认配置");
+                created = true;
+            }
+            if (o.has("ttsUrl")) p.put("url", o.optString("ttsUrl", "").trim());
+            if (o.has("ttsKey") && !masked(o.optString("ttsKey", ""))) {
+                p.put("key", o.optString("ttsKey", "").trim());
+            }
+            if (o.has("ttsModel")) p.put("model", o.optString("ttsModel", "").trim());
+            if (o.has("ttsVoice")) p.put("voice", o.optString("ttsVoice", "").trim());
+            if (created) arr.put(p);
+            ttsProfiles = VoiceProfiles.mergeSecrets(arr, arr).toString();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** ASR 版本的单字段兼容写入，规则同 {@link #applyLegacyTts(JSONObject)}。 */
+    private void applyLegacyAsr(JSONObject o) {
+        JSONArray arr = VoiceProfiles.parse(asrProfiles);
+        JSONObject p = arr.optJSONObject(0);
+        boolean created = false;
+        try {
+            if (p == null) {
+                String url = o.optString("asrUrl", "").trim();
+                if (url.isEmpty()) return;
+                p = new JSONObject();
+                p.put("id", "asr-1");
+                p.put("name", "默认网关");
+                created = true;
+            }
+            if (o.has("asrUrl")) p.put("url", o.optString("asrUrl", "").trim());
+            if (o.has("asrToken") && !masked(o.optString("asrToken", ""))) {
+                p.put("token", o.optString("asrToken", "").trim());
+            }
+            if (created) arr.put(p);
+            asrProfiles = VoiceProfiles.mergeSecrets(arr, arr).toString();
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** 输出预算统一限制在 32~2048：越界值按边界取，避免把设备或上游打死。 */
-    public static int clampMaxTokens(int value) {
-        if (value < 32) return 32;
+    public static int clampMaxTokens(int value) {        if (value < 32) return 32;
         return Math.min(value, 2048);
     }
 

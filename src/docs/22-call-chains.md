@@ -341,7 +341,7 @@ SpeechEngine → 喇叭
 | 项 | 当前值 |
 |---|---|
 | 服务地址 | `http://<网关IP>:8720`（局域网；设备走局域网） |
-| 配置 | `asrEngine=self`、`asrUrl=<地址>`、`asrToken=<网关发放的调用方令牌>` |
+| 配置 | `asrActive`（`auto` 自动 / `native` 原厂 / `<配置 id>` 指定）+ `asrProfiles` 列表（每项含地址与令牌）；`asrUrl`、`asrToken` 只是当前选中的镜像，供旧页面与导出使用 |
 | 鉴权 | 请求头 `X-API-Key: <asrToken>`，令牌明文只存本机，页面只回 `hasAsrToken` |
 | 转写接口 | `POST /v1/asr/transcribe`，multipart 字段 `file`，body 为 16k/16bit/单声道 WAV（1~10 秒） |
 | 返回 | `{text, duration_seconds, provider_type, ...}`；`duration_seconds` 为秒，`provider_type` 为引擎名 |
@@ -350,9 +350,9 @@ SpeechEngine → 喇叭
 | 计费 | 按次数计费，**不用流式**：整段上传每句只计一次 |
 | 配额 | 按时长/按次数、上限可配、按月重置由网关侧负责，L2 不重复实现 |
 
-失败处理：网关不可达 / 空文本 → 语音「没听清」；`QUOTA_EXCEEDED`（429 或 200 body 里的 `error.code`）→ 语音「本月语音识别额度已用完」并停止，不重试、不换账号。
+失败处理：自动模式按 `asrProfiles` 顺序逐个尝试，前一个不可达就换下一个；全部失败 → 语音「没听清」。`QUOTA_EXCEEDED`（429 或 200 body 里的 `error.code`）→ 语音「本月语音识别额度已用完」并停止，不重试、不换网关（换过去只是把另一份额度烧掉）。
 
-测试入口：`GET /api/v1/asr/health?url=&token=`、`POST /api/v1/asr/test {url, audio(base64 WAV)}`、`GET /api/v1/asr/quota`。
+测试入口：`GET /api/v1/asr/health?url=&token=`、`POST /api/v1/asr/test {url, token, audio(base64 WAV)}`、`GET /api/v1/asr/quota`；三个接口默认都取当前选中（或自动首选）的那一份配置。
 
 ---
 
@@ -362,15 +362,16 @@ SpeechEngine → 喇叭
 
 ```
 MainService.speak/announce(text)
-  │ ① ttsEngine != native 且 HTTP TTS 已配置？
-  │     └─ SpeechEngine.speak(text, cb)
+  │ ① VoiceProfiles.ttsChain(cfg) 有候选？（auto = 整份列表；指定 id = 只用它）
+  │     └─ SpeechEngine.speakTo(chain, text, cb)
   │           ├─ split()：按 。！？；\n 切句，单句 >60 字按 ，、 再切；整段上限 2000 字
   │           ├─ 首句立即合成，其余最多 3 路并发
-  │           │     └─ POST {ttsUrl}/v1/audio/speech {model, voice, input, speed, response_format:mp3}
+  │           │     └─ POST {配置.url}/v1/audio/speech {model, voice, input, speed, response_format:mp3}
   │           │           └─ 音频落盘 cacheDir/tts（LRU 40 条 / 8MB，MD5 key）
   │           ├─ 严格按原顺序播放，播第 N 句时第 N+1 句已在合成
+  │           ├─ 整段没出声 → 换下一份配置重来（自动模式）
   │           └─ 新播报 generation 递增，旧任务自动放弃；单句合成失败跳过继续
-  │  失败 onError（非 STOPPED）→ ②
+  │  全部配置失败 onError（非 STOPPED）→ ②
   │ ② 原厂 TTS（经 L1Bridge.speak）
   │     └─ v3 回 TTS_DONE 对序号收尾；否则按字数估时兜底
   │  没念出来 / L1 不在线 → ③
@@ -381,16 +382,17 @@ MediaPlayer 逐句播放
 
 - HTTP TTS 无论是否续听都挂回调；被新播报打断（`STOPPED`）不算失败，不去走原厂兜底。
 - 语音轮超 80 字按句号截断（语音场景取舍）；整段播报上限 2000 字。
-- 合成校验音频魔数（ID3 / MPEG 帧头）与 Content-Type，防止错误 JSON 落盘成坏缓存（缓存 key 为 `ttsUrl|ttsModel|ttsVoice|ttsSpeed|text` 的 MD5）。
+- 合成校验音频魔数（ID3 / MPEG 帧头）与 Content-Type，防止错误 JSON 落盘成坏缓存（缓存 key 为 `配置id|url|model|voice|keyHash|text` 的 MD5）。
+- 自动模式记住「最近一次成功的配置」，下次先试它；前端试听返回的 `engineName` 就是实际出声的那一份。
 
 TTS 相关配置项：
 
 | 配置 | 含义 |
 |---|---|
-| `ttsEngine` | `http`（默认，走 SpeechEngine）/ `native`（直接走原厂 TTS） |
-| `ttsUrl` | OpenAI 兼容 TTS 端点（如本地服务 `/v1/audio/speech`），为空视为未配置 |
-| `ttsModel` / `ttsVoice` / `ttsSpeed` | 合成模型、音色、语速 |
-| `ttsKey` | 可选 Bearer 令牌 |
+| `ttsActive` | `auto`（默认，按列表顺序自动选）/ `native`（原厂 TTS）/ `<配置 id>`（固定用某一份） |
+| `ttsProfiles` | 配置列表：`{id, name, url, model, voice, key}`，可多份；单条只填地址也能用 |
+| `ttsEngine` / `ttsUrl` / `ttsKey` / `ttsModel` / `ttsVoice` | 旧版单端点字段，现在是 `ttsProfiles` 里当前选中那份的镜像（落盘时自动同步） |
+| `ttsSpeed` | 全局播报语速（对所有配置生效） |
 | `response_format` | 固定 `mp3`（MediaPlayer 原生解码，体积约为 PCM 的 1/3） |
 
 首句延迟地板来自 TTS 固定开销（连接 + 模型预热），短文本压不下去；常用短语靠缓存命中可做到 0.15 秒出声。
