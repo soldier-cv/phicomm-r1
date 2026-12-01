@@ -2,6 +2,12 @@
 
 给一台原厂云服务已死的斐讯 R1 重做一个能用的语音助手：保留原厂的唤醒与收音，换掉已经死掉的「大脑」。
 
+> **仓库地址**
+> - GitHub：https://github.com/soldier-cv/phicomm-r1
+> - Gitee 镜像：https://gitee.com/huaxudong/phicomm-r1
+>
+> 两边代码保持同步。国内访问和 Release 下载建议走 Gitee；GitHub 上的部分截图在 Gitee 可能不可见，以仓库内文件为准。
+
 控制台与业务逻辑已合入主干，设备状态版本 `v0.6.0`；本次收尾修复记在 `CHANGELOG.md` 的 Unreleased。
 
 ## 一眼看懂的三层架构

@@ -1,0 +1,42 @@
+name: Sync main to Gitee
+
+# 把 main 的当前代码树镜像到 Gitee（轻量：只推当前树，不推完整历史，
+# 避免把仓库里的历史大文件再次上传导致超时）。README、文档、代码都会同步过去。
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-gitee
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push tree to Gitee
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GITEE_TOKEN:-}" ]; then
+            echo "::warning::未配置 GITEE_TOKEN，跳过 Gitee 同步"
+            exit 0
+          fi
+          owner=huaxudong
+          repo=phicomm-r1
+          git remote remove gitee 2>/dev/null || true
+          git remote add gitee "https://${owner}:${GITEE_TOKEN}@gitee.com/${owner}/${repo}.git"
+          tree="$(git rev-parse HEAD^{tree})"
+          mirror="$(git -c user.name=ci -c user.email=ci@local commit-tree "$tree" -m "mirror $(git rev-parse --short HEAD)")"
+          git push gitee "${mirror}:refs/heads/main" --force
+          echo "Gitee main 已同步到 ${mirror}"
