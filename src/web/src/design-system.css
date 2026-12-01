@@ -1041,7 +1041,13 @@ html[data-theme="clear"] .r1-select {
   color: var(--r1-primary);
   opacity: 0.75;
 }
-/* 多份语音配置：按顺序自动尝试的清单 */
+/* 多份语音配置：竖向排布 + 按顺序自动尝试的清单 */
+.r1-voice-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
 .r1-voice-list {
   display: flex;
   flex-direction: column;
@@ -1055,6 +1061,20 @@ html[data-theme="clear"] .r1-select {
   border: 1px solid var(--r1-border);
   border-radius: var(--r1-radius-control);
   background: var(--r1-surface-inset);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.r1-voice-row:hover,
+.r1-voice-row:focus-visible {
+  border-color: var(--r1-border-strong);
+  background: var(--r1-surface-card-2);
+  outline: none;
+}
+.r1-voice-go {
+  flex: none;
+  font-size: 12px;
+  color: var(--r1-primary);
+  opacity: 0.85;
 }
 .r1-voice-idx {
   flex: none;
@@ -1083,6 +1103,75 @@ html[data-theme="clear"] .r1-select {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 弹出层：新增/编辑语音配置。页面本身只留清单，明细都在这里改，避免设置页越堆越长 */
+.r1-sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(6, 8, 10, 0.62);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+.r1-sheet.r1-hidden {
+  display: none;
+}
+.r1-sheet-card {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, 100%);
+  max-height: min(88vh, 760px);
+  background: var(--r1-surface-card);
+  border: 1px solid var(--r1-border-strong);
+  border-radius: var(--r1-radius-card, 18px);
+  box-shadow: var(--r1-shadow-card);
+  overflow: hidden;
+}
+.r1-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--r1-border);
+  font-family: var(--r1-font-display);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--r1-fg);
+}
+.r1-sheet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  overflow-y: auto;
+}
+.r1-sheet-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--r1-border);
+  background: var(--r1-surface-card-2);
+}
+body.r1-sheet-open {
+  overflow: hidden;
+}
+@media (max-width: 640px) {
+  .r1-sheet {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .r1-sheet-card {
+    width: 100%;
+    max-height: 92vh;
+    border-radius: 18px 18px 0 0;
+  }
 }
 
 /* 指令/搜索组合输入坞 */

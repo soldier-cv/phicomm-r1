@@ -1,15 +1,15 @@
 /**
  * 语音配置（TTS / ASR）多配置编辑器
  * ------------------------------------------------------------
- * 设置页「语音」区块的共用实现：桌面端与移动端都挂同一套逻辑，避免两边各写一份再走样。
+ * 设置页「语音」区块的共用实现：桌面端与移动端挂同一套逻辑，避免两边各写一份再走样。
  *
  * 交互约定：
- *  - 「使用配置」下拉：自动选择 / 原厂 / 某一个已保存的配置；
- *  - 自动模式按列表顺序逐个尝试，全失败才回落原厂（由设备端 VoiceProfiles 执行）；
- *  - 试听直接带上页面里还没保存的参数，不需要先点保存；
+ *  - 页面只放「使用配置」下拉 + 配置清单 + 试听，新增/编辑走弹出层，页面保持清爽；
+ *  - 「自动选择」按列表顺序逐个尝试，全失败才回落原厂（设备端 VoiceProfiles 执行）；
+ *  - 弹出层里的试听用的就是当前草稿，不需要先保存；
  *  - 密钥只在输入框里现填现传，留空表示「沿用已保存的那份」。
  *
- * 依赖：window.R1（request / toast），r1-* 样式类。
+ * 依赖：window.R1（request / toast）、r1-* 样式类。
  */
 (function () {
   'use strict';
@@ -18,8 +18,10 @@
     root: null,
     mobile: false,
     onChange: function () {},
-    tts: { active: 'auto', profiles: [], editing: '' },
-    asr: { active: 'auto', profiles: [], editing: '' }
+    tts: { active: 'auto', profiles: [] },
+    asr: { active: 'auto', profiles: [] },
+    /** 当前打开编辑器的草稿：{ kind, draft, isNew } */
+    editor: null
   };
 
   function el(id) { return document.getElementById(id); }
@@ -40,6 +42,11 @@
     s = s.replace(/^https?:\/\//i, '');
     var slash = s.indexOf('/');
     return slash > 0 ? s.substring(0, slash) : s;
+  }
+
+  function isHttpUrl(url) {
+    var u = String(url || '').trim().toLowerCase();
+    return u.indexOf('http://') === 0 || u.indexOf('https://') === 0;
   }
 
   function find(arr, id) {
@@ -77,7 +84,7 @@
     return 'auto';
   }
 
-  // ---------------------------------------------------------------- 渲染
+  // ---------------------------------------------------------------- 页面区块
 
   function comboHtml(kind, title, label, hint) {
     return ''
@@ -93,122 +100,63 @@
       + '</div>';
   }
 
-  function field(label, type, id, value, placeholder) {
-    return ''
-      + '<div class="r1-field">'
-      +   '<label class="r1-label" for="' + id + '">' + esc(label) + '</label>'
-      +   '<input id="' + id + '" type="' + type + '" class="r1-input r1-mono" value="' + esc(value) + '" placeholder="' + esc(placeholder || '') + '" autocomplete="off">'
-      + '</div>';
-  }
-
-  function fullField(label, type, id, value, placeholder) {
-    return '<div class="r1-field r1-col-full">' +
-      '<label class="r1-label" for="' + id + '">' + esc(label) + '</label>' +
-      '<input id="' + id + '" type="' + type + '" class="r1-input r1-mono" value="' + esc(value) + '" placeholder="' + esc(placeholder || '') + '" autocomplete="off">' +
-      '</div>';
-  }
-
-  function ttsFieldsHtml(profile) {
-    if (!profile) return '';
-    return ''
-      + '<div class="r1-form-grid" data-el="ttsFields">'
-      +   field('配置名称', 'text', pfx('tts', 'Name'), profile.name, '例如：家里网关')
-      +   field('音色', 'text', pfx('tts', 'Voice'), profile.voice, 'default / alloy / nova')
-      +   field('语音模型', 'text', pfx('tts', 'Model'), profile.model, 'grok-tts')
-      +   fullField('接口地址', 'text', pfx('tts', 'Url'), profile.url, 'http://192.168.1.10:8317/v1/audio/speech')
-      +   fullField('语音密钥（可选）', 'password', pfx('tts', 'Key'), '', profile.hasKey ? '已保存，留空不改' : '需要 Bearer 令牌时填写')
-      + '</div>';
-  }
-
-  function asrFieldsHtml(profile) {
-    if (!profile) return '';
-    return ''
-      + '<div class="r1-form-grid" data-el="asrFields">'
-      +   field('配置名称', 'text', pfx('asr', 'Name'), profile.name, '例如：家里网关')
-      +   fullField('网关地址', 'text', pfx('asr', 'Url'), profile.url, 'http://192.168.1.10:8720')
-      +   fullField('网关令牌', 'password', pfx('asr', 'Token'), '', profile.hasToken ? '已保存，留空不改' : '整合网关的 X-API-Key')
-      + '</div>';
-  }
-
-  function listHtml(kind, profiles, emptyText) {
+  function listHtml(kind, profiles) {
     if (!profiles.length) {
-      return '<p class="r1-hint">' + esc(emptyText) + '</p>';
+      return '<p class="r1-hint">' + (kind === 'tts'
+        ? '还没有自定义配置，点「新增配置」添加一个。'
+        : '还没有自定义网关，点「新增配置」添加一个。') + '</p>';
     }
-    var html = '<div class="r1-voice-list">';
+    var html = '';
     for (var i = 0; i < profiles.length; i++) {
       var p = profiles[i];
-      html += '<div class="r1-voice-row">'
+      html += '<div class="r1-voice-row" data-act="' + kind + '-edit" data-id="' + esc(p.id) + '" role="button" tabindex="0">'
         + '<span class="r1-voice-idx">' + (i + 1) + '</span>'
         + '<span class="r1-voice-name">' + esc(p.name || '未命名配置') + '</span>'
         + '<span class="r1-voice-host r1-mono">' + esc(hostOf(p.url) || '未填地址') + '</span>'
-        + '<button type="button" class="r1-btn r1-btn-ghost r1-btn-sm" data-act="' + kind + '-edit" data-id="' + esc(p.id) + '">编辑</button>'
+        + '<span class="r1-voice-go" aria-hidden="true">编辑</span>'
         + '</div>';
     }
-    html += '</div>';
     return html;
   }
 
   function ttsSectionHtml() {
     var s = state.tts;
     var active = s.active;
-    var editing = s.profiles.length ? (find(s.profiles, s.editing) || s.profiles[0]) : null;
+    var activeProfile = find(s.profiles, active);
     var label = active === 'native' ? '原厂语音'
       : active === 'auto' ? '自动选择（推荐）'
-      : (find(s.profiles, active) ? (find(s.profiles, active).name || '未命名配置') : '自动选择（推荐）');
+      : (activeProfile ? (activeProfile.name || '未命名配置') : '自动选择（推荐）');
     var hint = active === 'native'
-      ? '使用原厂离线语音，不经过网络，首音最快；多份自定义配置仍会保留。'
+      ? '使用原厂离线语音，不经过网络，首音最快；自定义配置仍会保留，随时切回。'
       : active === 'auto'
         ? (s.profiles.length
           ? '按列表顺序自动尝试，前一份失败就换下一份；全部失败时回落到原厂语音。'
-          : '还没有自定义配置，当前实际使用原厂语音。')
+          : '还没有可用的自定义配置，当前实际使用原厂语音。')
         : '只用这份配置；它失败时直接回落到原厂语音，不会自动换别的。';
 
-    var html = '<div class="r1-subcard">'
+    return '<div class="r1-subcard">'
       + '<div class="r1-group-title">合成 · 语音输出</div>'
-      + comboHtml('tts', '语音合成引擎 (TTS)', label, hint)
-      + '<input type="hidden" data-el="ttsActive" value="' + esc(active) + '">';
-
-    if (active !== 'native') {
-      html += '<div class="r1-col-full" data-el="ttsList">'
-        + listHtml('tts', s.profiles, '还没有自定义配置，点下面的「新增配置」添加一个。')
-        + '</div>';
-      if (editing) html += ttsFieldsHtml(editing);
-      html += '<div class="r1-row" style="gap:10px;flex-wrap:wrap;">'
-        + '<button type="button" class="r1-btn r1-btn-tonal r1-btn-sm" data-act="tts-add">新增配置</button>'
-        + (editing ? '<button type="button" class="r1-btn r1-btn-outlined r1-btn-sm" data-act="tts-del">删除当前配置</button>' : '')
-        + '</div>'
-        + '<div class="r1-field">'
-        +   '<label class="r1-label" for="' + pfx('tts', 'Sample') + '">试听文本</label>'
-        +   '<div class="r1-row" style="gap:10px;">'
-        +     '<input id="' + pfx('tts', 'Sample') + '" type="text" class="r1-input r1-flex-1" value="斐讯 R1 语音合成测试正常。">'
-        +     '<button type="button" class="r1-btn r1-btn-tonal" data-act="tts-test">立即试听</button>'
-        +   '</div>'
-        + '</div>'
-        + '<div class="r1-result-box r1-hidden" data-el="ttsResult"></div>';
-    } else {
-      html += '<div class="r1-col-full" data-el="ttsList">'
-        + listHtml('tts', s.profiles, '当前没有自定义配置。')
-        + '</div>'
-        + '<div class="r1-row" style="gap:10px;flex-wrap:wrap;">'
-        + '<button type="button" class="r1-btn r1-btn-tonal r1-btn-sm" data-act="tts-add">添加自定义配置</button>'
-        + '</div>'
-        + '<div class="r1-field">'
-        +   '<label class="r1-label" for="' + pfx('tts', 'Sample') + '">试听文本</label>'
-        +   '<div class="r1-row" style="gap:10px;">'
-        +     '<input id="' + pfx('tts', 'Sample') + '" type="text" class="r1-input r1-flex-1" value="斐讯 R1 语音合成测试正常。">'
-        +     '<button type="button" class="r1-btn r1-btn-tonal" data-act="tts-test">立即试听</button>'
-        +   '</div>'
-        + '</div>'
-        + '<div class="r1-result-box r1-hidden" data-el="ttsResult"></div>';
-    }
-    html += '</div>';
-    return html;
+      + '<div class="r1-voice-stack" style="margin-top:10px;">'
+      +   comboHtml('tts', '语音合成引擎 (TTS)', label, hint)
+      +   '<div class="r1-voice-list" data-el="ttsList">' + listHtml('tts', s.profiles) + '</div>'
+      +   '<div class="r1-row" style="gap:10px;flex-wrap:wrap;">'
+      +     '<button type="button" class="r1-btn r1-btn-tonal r1-btn-sm" data-act="tts-add">新增配置</button>'
+      +   '</div>'
+      +   '<div class="r1-field">'
+      +     '<label class="r1-label" for="' + pfx('tts', 'Sample') + '">试听文本</label>'
+      +     '<div class="r1-row" style="gap:10px;">'
+      +       '<input id="' + pfx('tts', 'Sample') + '" type="text" class="r1-input r1-flex-1" value="斐讯 R1 语音合成测试正常。">'
+      +       '<button type="button" class="r1-btn r1-btn-tonal" data-act="tts-test">立即试听</button>'
+      +     '</div>'
+      +   '</div>'
+      +   '<div class="r1-result-box r1-hidden" data-el="ttsResult"></div>'
+      + '</div>'
+      + '</div>';
   }
 
   function asrSectionHtml() {
     var s = state.asr;
     var active = s.active;
-    var editing = s.profiles.length ? (find(s.profiles, s.editing) || s.profiles[0]) : null;
     var activeProfile = find(s.profiles, active);
     var label = active === 'native' ? '原厂识别（已停服）'
       : active === 'auto' ? '自动选择（推荐）'
@@ -221,36 +169,102 @@
           : '还没有可用的识别配置，语音输入不可用。')
         : '只用这份配置，不做自动切换。';
 
-    var html = '<div class="r1-subcard">'
+    return '<div class="r1-subcard">'
       + '<div class="r1-group-title">识别 · 语音输入</div>'
-      + comboHtml('asr', '语音识别引擎 (ASR)', label, hint)
-      + '<input type="hidden" data-el="asrActive" value="' + esc(active) + '">'
-      + '<div class="r1-col-full" data-el="asrList">'
-      + listHtml('asr', s.profiles, '还没有自定义网关，点下面的「新增配置」添加一个。')
-      + '</div>';
-
-    if (active !== 'native' && editing) html += asrFieldsHtml(editing);
-
-    html += '<div class="r1-row" style="gap:10px;flex-wrap:wrap;">'
-      + '<button type="button" class="r1-btn r1-btn-tonal r1-btn-sm" data-act="asr-add">新增配置</button>'
-      + (active !== 'native' && editing ? '<button type="button" class="r1-btn r1-btn-outlined r1-btn-sm" data-act="asr-del">删除当前配置</button>' : '')
-      + '<button type="button" class="r1-btn r1-btn-tonal r1-btn-sm" data-act="asr-health">检查网关</button>'
-      + '<button type="button" class="r1-btn r1-btn-outlined r1-btn-sm" data-act="asr-wav">上传 WAV 测试</button>'
+      + '<div class="r1-voice-stack" style="margin-top:10px;">'
+      +   comboHtml('asr', '语音识别引擎 (ASR)', label, hint)
+      +   '<div class="r1-voice-list" data-el="asrList">' + listHtml('asr', s.profiles) + '</div>'
+      +   '<div class="r1-row" style="gap:10px;flex-wrap:wrap;">'
+      +     '<button type="button" class="r1-btn r1-btn-tonal r1-btn-sm" data-act="asr-add">新增配置</button>'
+      +     '<button type="button" class="r1-btn r1-btn-outlined r1-btn-sm" data-act="asr-health">检查网关</button>'
+      +     '<button type="button" class="r1-btn r1-btn-outlined r1-btn-sm" data-act="asr-wav">上传 WAV 测试</button>'
+      +   '</div>'
+      +   '<input type="file" accept=".wav,audio/wav" data-el="asrFile" class="r1-hidden">'
+      +   '<div class="r1-result-box r1-hidden" data-el="asrResult"></div>'
       + '</div>'
-      + '<input type="file" accept=".wav,audio/wav" data-el="asrFile" class="r1-hidden">'
-      + '<div class="r1-result-box r1-hidden" data-el="asrResult"></div>'
       + '</div>';
+  }
+
+  // ---------------------------------------------------------------- 弹出层
+
+  function editorShell() {
+    return ''
+      + '<div class="r1-sheet r1-hidden" data-el="editor" role="dialog" aria-modal="true" aria-labelledby="vpEditorTitle">'
+      +   '<div class="r1-sheet-card">'
+      +     '<div class="r1-sheet-head">'
+      +       '<span id="vpEditorTitle" data-el="editorTitle">编辑配置</span>'
+      +       '<button type="button" class="r1-btn r1-btn-ghost r1-btn-sm" data-act="editor-close" aria-label="关闭">关闭</button>'
+      +     '</div>'
+      +     '<div class="r1-sheet-body" data-el="editorBody"></div>'
+      +     '<div class="r1-sheet-foot">'
+      +       '<button type="button" class="r1-btn r1-btn-danger r1-btn-sm r1-hidden" data-act="editor-delete">删除</button>'
+      +       '<span class="r1-flex-1"></span>'
+      +       '<button type="button" class="r1-btn r1-btn-outlined r1-btn-sm" data-act="editor-cancel">取消</button>'
+      +       '<button type="button" class="r1-btn r1-btn-primary r1-btn-sm" data-act="editor-save">保存</button>'
+      +     '</div>'
+      +   '</div>'
+      + '</div>';
+  }
+
+  function fieldHtml(label, type, id, value, placeholder) {
+    return '<div class="r1-field">'
+      + '<label class="r1-label" for="' + id + '">' + esc(label) + '</label>'
+      + '<input id="' + id + '" type="' + type + '" class="r1-input r1-mono" value="' + esc(value) + '" placeholder="' + esc(placeholder || '') + '" autocomplete="off">'
+      + '</div>';
+  }
+
+  function wideFieldHtml(label, type, id, value, placeholder) {
+    return '<div class="r1-field r1-col-full">'
+      + '<label class="r1-label" for="' + id + '">' + esc(label) + '</label>'
+      + '<input id="' + id + '" type="' + type + '" class="r1-input r1-mono" value="' + esc(value) + '" placeholder="' + esc(placeholder || '') + '" autocomplete="off">'
+      + '</div>';
+  }
+
+  function editorBodyHtml(e) {
+    var d = e.draft;
+    var html = '<div class="r1-form-grid">';
+    if (e.kind === 'tts') {
+      html += wideFieldHtml('配置名称', 'text', 'vpName', d.name, '例如：家里网关')
+        + fieldHtml('语音模型', 'text', 'vpModel', d.model, 'grok-tts')
+        + fieldHtml('音色', 'text', 'vpVoice', d.voice, 'default / alloy / nova')
+        + wideFieldHtml('接口地址', 'text', 'vpUrl', d.url, 'http://192.168.1.10:8317/v1/audio/speech')
+        + wideFieldHtml('语音密钥（可选）', 'password', 'vpKey', '', d.hasKey ? '已保存，留空不改' : '需要 Bearer 令牌时填写')
+        + '</div>'
+        + '<div class="r1-row" style="gap:10px;flex-wrap:wrap;">'
+        +   '<button type="button" class="r1-btn r1-btn-tonal r1-btn-sm" data-act="editor-test-tts">用这份配置试听</button>'
+        +   '<span class="r1-hint" style="align-self:center;">试听用的是当前填写的参数，不必先保存</span>'
+        + '</div>';
+    } else {
+      html += wideFieldHtml('配置名称', 'text', 'vpName', d.name, '例如：家里网关')
+        + wideFieldHtml('网关地址', 'text', 'vpUrl', d.url, 'http://192.168.1.10:8720')
+        + wideFieldHtml('网关令牌 (X-API-Key)', 'password', 'vpToken', '', d.hasToken ? '已保存，留空不改' : '整合网关发放的调用令牌')
+        + '</div>'
+        + '<div class="r1-row" style="gap:10px;flex-wrap:wrap;">'
+        +   '<button type="button" class="r1-btn r1-btn-tonal r1-btn-sm" data-act="editor-test-asr">检查这个网关</button>'
+        + '</div>';
+    }
+    html += '<div class="r1-result-box r1-hidden" data-el="editorResult"></div>';
     return html;
   }
 
-  function render() {
-    var root = state.root;
-    if (!root) return;
-    root.innerHTML = ttsSectionHtml() + asrSectionHtml();
-    bindStructure();
+  // ---------------------------------------------------------------- 渲染
+
+  function renderSections() {
+    var box = state.root.querySelector('[data-el="sections"]');
+    if (!box) return;
+    box.innerHTML = ttsSectionHtml() + asrSectionHtml();
+    bindSectionActs();
   }
 
-  // ---------------------------------------------------------------- 事件
+  function updateLabel(kind) {
+    var lbl = state.root.querySelector('[data-el="' + kind + 'Label"]');
+    if (!lbl) return;
+    var s = kind === 'tts' ? state.tts : state.asr;
+    var p = find(s.profiles, s.active);
+    if (s.active === 'native') lbl.textContent = kind === 'tts' ? '原厂语音' : '原厂识别（已停服）';
+    else if (s.active === 'auto') lbl.textContent = '自动选择（推荐）';
+    else lbl.textContent = p ? (p.name || '未命名配置') : '自动选择（推荐）';
+  }
 
   function showResult(box, text, kind) {
     if (!box) return;
@@ -305,162 +319,184 @@
   function pick(kind, value) {
     var s = kind === 'tts' ? state.tts : state.asr;
     s.active = value === '' ? 'auto' : value;
-    if (value !== 'native') {
-      s.editing = find(s.profiles, value) ? value : (s.profiles[0] ? s.profiles[0].id : '');
-    } else {
-      s.editing = '';
-    }
-    render();
+    renderSections();
     changed();
   }
 
-  function addProfile(kind) {
-    var s = kind === 'tts' ? state.tts : state.asr;
-    var id = uid(kind);
-    var n = s.profiles.length + 1;
+  // ---------------------------------------------------------------- 编辑器
+
+  function newDraft(kind) {
+    var n = (kind === 'tts' ? state.tts.profiles.length : state.asr.profiles.length) + 1;
     if (kind === 'tts') {
-      s.profiles.push({ id: id, name: '配置 ' + n, url: '', model: 'grok-tts', voice: 'default', key: '', hasKey: false });
-    } else {
-      s.profiles.push({ id: id, name: '网关 ' + n, url: '', token: '', hasToken: false });
+      return { id: uid('tts'), name: '配置 ' + n, url: '', model: 'grok-tts', voice: 'default', key: '', hasKey: false };
     }
-    s.editing = id;
-    if (s.active === 'native') s.active = 'auto';
-    render();
-    changed();
+    return { id: uid('asr'), name: '网关 ' + n, url: '', token: '', hasToken: false };
   }
 
-  function delProfile(kind) {
+  function openEditor(kind, id) {
     var s = kind === 'tts' ? state.tts : state.asr;
-    var id = s.editing || (s.active !== 'auto' && s.active !== 'native' ? s.active : '');
-    var i = indexOf(s.profiles, id);
-    if (i < 0) return;
-    var name = s.profiles[i].name || '这份配置';
-    if (!window.confirm('删除「' + name + '」？')) return;
-    s.profiles.splice(i, 1);
-    if (s.active === id) s.active = 'auto';
-    s.editing = s.profiles[0] ? s.profiles[0].id : '';
-    render();
-    changed();
+    var src = id ? find(s.profiles, id) : null;
+    var draft = src
+      ? { id: src.id, name: src.name, url: src.url, model: src.model, voice: src.voice, key: '', hasKey: src.hasKey, token: '', hasToken: src.hasToken }
+      : newDraft(kind);
+    state.editor = { kind: kind, draft: draft, isNew: !src };
+
+    var box = state.root.querySelector('[data-el="editor"]');
+    var title = state.root.querySelector('[data-el="editorTitle"]');
+    var body = state.root.querySelector('[data-el="editorBody"]');
+    var del = state.root.querySelector('[data-act="editor-delete"]');
+    if (!box || !body) return;
+
+    title.textContent = (src ? '编辑' : '新增') + (kind === 'tts' ? '语音合成配置' : '语音识别配置');
+    body.innerHTML = editorBodyHtml(state.editor);
+    if (del) del.classList.toggle('r1-hidden', !src);
+
+    bindEditorFields();
+    // 「试听 / 检查网关」按钮是随草稿渲染的，无法在 mount 时一次绑定
+    var testBtn = body.querySelector('[data-act="editor-test-tts"]');
+    if (testBtn) testBtn.addEventListener('click', testDraftTts);
+    var asrBtn = body.querySelector('[data-act="editor-test-asr"]');
+    if (asrBtn) asrBtn.addEventListener('click', testDraftAsr);
+    box.classList.remove('r1-hidden');
+    document.body.classList.add('r1-sheet-open');
+    var first = el('vpName');
+    if (first && !state.mobile) first.focus();
   }
 
-  function editingProfile(kind) {
-    var s = kind === 'tts' ? state.tts : state.asr;
-    return find(s.profiles, s.editing) || s.profiles[0] || null;
+  function closeEditor() {
+    var box = state.root.querySelector('[data-el="editor"]');
+    if (box) box.classList.add('r1-hidden');
+    document.body.classList.remove('r1-sheet-open');
+    state.editor = null;
   }
 
-  function payloadOf(kind, p) {
-    var o = { id: p.id, name: p.name, url: p.url };
+  function editorInput(id, key) {
+    var input = el(id);
+    if (!input || !state.editor) return;
+    input.addEventListener('input', function () {
+      state.editor.draft[key] = input.value;
+    });
+  }
+
+  function bindEditorFields() {
+    if (!state.editor) return;
+    var kind = state.editor.kind;
+    editorInput('vpName', 'name');
+    editorInput('vpUrl', 'url');
     if (kind === 'tts') {
-      o.model = p.model;
-      o.voice = p.voice;
-      if (p.key) o.key = p.key;
+      editorInput('vpVoice', 'voice');
+      editorInput('vpModel', 'model');
+      editorInput('vpKey', 'key');
     } else {
-      if (p.token) o.token = p.token;
+      editorInput('vpToken', 'token');
+    }
+  }
+
+  function editorPayload() {
+    var d = state.editor.draft;
+    var o = { id: d.id, name: d.name, url: d.url };
+    if (state.editor.kind === 'tts') {
+      o.model = d.model;
+      o.voice = d.voice;
+      if (d.key) o.key = d.key;
+    } else if (d.token) {
+      o.token = d.token;
     }
     return o;
   }
 
-  function bindField(kind, name, field, onInput) {
-    var input = el(pfx(kind, name));
-    if (!input) return;
-    input.addEventListener('input', function () {
-      var p = editingProfile(kind);
-      if (p) {
-        p[field] = input.value;
-        if (field === 'name' || field === 'url') updateLabel(kind);
-      }
-      if (onInput) onInput(p);
-      changed();
-    });
-    input.addEventListener('focus', function () { if (input.type === 'password') input.placeholder = ''; });
-  }
+  function saveDraft() {
+    if (!state.editor) return;
+    var d = state.editor.draft;
+    var kind = state.editor.kind;
+    var box = state.root.querySelector('[data-el="editorResult"]');
+    var url = String(d.url || '').trim();
+    if (url && !isHttpUrl(url)) {
+      showResult(box, '接口地址要以 http:// 或 https:// 开头', 'err');
+      return;
+    }
+    d.url = url;
+    d.name = String(d.name || '').trim();
+    if (!d.name) d.name = kind === 'tts' ? '未命名配置' : '未命名网关';
 
-  function updateLabel(kind) {
-    var lbl = state.root.querySelector('[data-el="' + kind + 'Label"]');
-    if (!lbl) return;
     var s = kind === 'tts' ? state.tts : state.asr;
-    var p = find(s.profiles, s.active);
-    if (s.active === 'native') lbl.textContent = kind === 'tts' ? '原厂语音' : '原厂识别（已停服）';
-    else if (s.active === 'auto') lbl.textContent = '自动选择（推荐）';
-    else lbl.textContent = p ? (p.name || '未命名配置') : '自动选择（推荐）';
+    var i = indexOf(s.profiles, d.id);
+    if (i >= 0) {
+      s.profiles[i] = d;
+    } else {
+      s.profiles.push(d);
+      // 新增后从原厂切到自动，避免「加了配置却还在用原厂」
+      if (s.active === 'native') s.active = 'auto';
+    }
+    closeEditor();
+    renderSections();
+    changed();
   }
 
-  function bindStructure() {
-    var root = state.root;
+  function deleteDraft() {
+    if (!state.editor) return;
+    var d = state.editor.draft;
+    var kind = state.editor.kind;
+    var s = kind === 'tts' ? state.tts : state.asr;
+    var i = indexOf(s.profiles, d.id);
+    if (i < 0) { closeEditor(); return; }
+    var name = s.profiles[i].name || '这份配置';
+    if (!window.confirm('删除「' + name + '」？删除后不可恢复。')) return;
+    s.profiles.splice(i, 1);
+    if (s.active === d.id) s.active = 'auto';
+    closeEditor();
+    renderSections();
+    changed();
+  }
 
-    var openBtns = root.querySelectorAll('[data-act^="open-"]');
-    for (var i = 0; i < openBtns.length; i++) {
-      openBtns[i].addEventListener('click', function (e) {
-        e.stopPropagation();
-        openMenu(this.getAttribute('data-act').indexOf('tts') > 0 ? 'tts' : 'asr');
-      });
-    }
-    var picks = root.querySelectorAll('[data-act^="pick-"]');
-    for (var j = 0; j < picks.length; j++) {
-      // 菜单项是点开时才生成的，这里绑不上，统一走下面的委托
-      picks[j].setAttribute('data-bound', '1');
-    }
-    if (!root.dataset.pickBound) {
-      root.dataset.pickBound = '1';
-      root.addEventListener('click', function (e) {
-        var node = e.target;
-        while (node && node !== root) {
-          var act = node.getAttribute ? node.getAttribute('data-act') : null;
-          if (act && act.indexOf('pick-') === 0) {
-            e.stopPropagation();
-            pick(act.indexOf('tts') > 0 ? 'tts' : 'asr', node.getAttribute('data-value'));
-            return;
-          }
-          node = node.parentNode;
+  function testDraftTts() {
+    if (!state.editor) return;
+    var box = state.root.querySelector('[data-el="editorResult"]');
+    var sampleEl = el(pfx('tts', 'Sample'));
+    var text = sampleEl && sampleEl.value.trim() ? sampleEl.value.trim() : '斐讯 R1 语音合成测试正常。';
+    var payload = editorPayload();
+    if (!payload.url) { showResult(box, '先填接口地址再试听', 'err'); return; }
+    showResult(box, '正在合成并下发音箱播报…', 'info');
+    window.R1.request('POST', '/api/v1/tts/test', { text: text, engine: payload.id, profile: payload }, 25000)
+      .then(function (res) {
+        if (res.engine === 'native') {
+          showResult(box, '已用原厂语音播报（本地直出，无首音耗时）', 'ok');
+        } else {
+          var ms = (typeof res.firstAudioMs === 'number' && res.firstAudioMs >= 0) ? (res.firstAudioMs + 'ms') : '未测到';
+          showResult(box, '已用「' + (res.engineName || res.engine) + '」播报 · 首音 ' + ms + ' · ' + (res.endpoint || ''), 'ok');
         }
+        window.R1.toast('语音试听正常', 'ok');
+      })
+      .catch(function (e) {
+        showResult(box, '试听失败：' + e.message, 'err');
       });
-    }
-    var edits = root.querySelectorAll('[data-act$="-edit"]');
-    for (var k = 0; k < edits.length; k++) {
-      edits[k].addEventListener('click', function () {
-        var kind = this.getAttribute('data-act').indexOf('tts') === 0 ? 'tts' : 'asr';
-        var s = kind === 'tts' ? state.tts : state.asr;
-        s.editing = this.getAttribute('data-id');
-        render();
-      });
-    }
-
-    bindAct('tts-add', function () { addProfile('tts'); });
-    bindAct('tts-del', function () { delProfile('tts'); });
-    bindAct('asr-add', function () { addProfile('asr'); });
-    bindAct('asr-del', function () { delProfile('asr'); });
-    bindAct('tts-test', testTts);
-    bindAct('asr-health', testAsrHealth);
-    bindAct('asr-wav', function () {
-      var f = root.querySelector('[data-el="asrFile"]');
-      if (f) f.click();
-    });
-
-    bindField('tts', 'Name', 'name');
-    bindField('tts', 'Voice', 'voice');
-    bindField('tts', 'Model', 'model');
-    bindField('tts', 'Url', 'url');
-    bindField('tts', 'Key', 'key');
-    bindField('asr', 'Name', 'name');
-    bindField('asr', 'Url', 'url');
-    bindField('asr', 'Token', 'token');
-
-    var file = root.querySelector('[data-el="asrFile"]');
-    if (file) file.addEventListener('change', function () { testAsrWav(this); });
   }
 
-  function bindAct(act, fn) {
-    var btns = state.root.querySelectorAll('[data-act="' + act + '"]');
-    for (var i = 0; i < btns.length; i++) btns[i].addEventListener('click', fn);
+  function testDraftAsr() {
+    if (!state.editor) return;
+    var d = state.editor.draft;
+    var box = state.root.querySelector('[data-el="editorResult"]');
+    if (!d.url) { showResult(box, '先填网关地址', 'err'); return; }
+    showResult(box, '正在读取网关用量 /usage …', 'info');
+    window.R1.request('GET', '/api/v1/asr/health?url=' + encodeURIComponent(d.url) + '&token=' + encodeURIComponent(d.token || ''), null, 15000)
+      .then(function (res) {
+        if (res.ok) showResult(box, '网关可用 · ' + res.endpoint + ' · 账单月 ' + (res.billingMonth || '?') + ' · 重置日 ' + (res.resetDate || '?'), 'ok');
+        else showResult(box, (res.error || '用量读取失败') + ' · ' + res.endpoint, 'err');
+      })
+      .catch(function (e) { showResult(box, e.message, 'err'); });
   }
 
-  // ---------------------------------------------------------------- 测试
+  // ---------------------------------------------------------------- 页面级测试
+
+  function activeTarget(kind) {
+    var s = kind === 'tts' ? state.tts : state.asr;
+    return find(s.profiles, s.active);
+  }
 
   function testTts() {
     var sampleEl = el(pfx('tts', 'Sample'));
     var box = state.root.querySelector('[data-el="ttsResult"]');
-    var text = sampleEl ? sampleEl.value.trim() : '';
-    if (!text) text = '斐讯 R1 语音合成测试正常。';
+    var text = sampleEl && sampleEl.value.trim() ? sampleEl.value.trim() : '斐讯 R1 语音合成测试正常。';
     var payload = { text: text };
     if (state.tts.active === 'native') {
       payload.engine = 'native';
@@ -468,19 +504,18 @@
       payload.engine = 'auto';
     } else {
       payload.engine = state.tts.active;
-      var p = find(state.tts.profiles, state.tts.active);
-      if (p) payload.profile = payloadOf('tts', p);
+      var p = activeTarget('tts');
+      if (p) payload.profile = { id: p.id, name: p.name, url: p.url, model: p.model, voice: p.voice, key: p.key };
     }
     showResult(box, '正在合成并下发音箱播报…', 'info');
     window.R1.request('POST', '/api/v1/tts/test', payload, 25000)
       .then(function (res) {
-        var engine = res.engine || '';
-        if (engine === 'native') {
+        if (res.engine === 'native') {
           showResult(box, '已用原厂语音播报（本地直出，无首音耗时）', 'ok');
         } else {
           var ms = (typeof res.firstAudioMs === 'number' && res.firstAudioMs >= 0) ? (res.firstAudioMs + 'ms') : '未测到';
           var auto = res.auto && res.chainSize > 1 ? ('（自动从 ' + res.chainSize + ' 份里选中）') : '';
-          showResult(box, '已用「' + (res.engineName || engine) + '」播报' + auto + ' · 首音 ' + ms + ' · ' + (res.endpoint || ''), 'ok');
+          showResult(box, '已用「' + (res.engineName || res.engine) + '」播报' + auto + ' · 首音 ' + ms + ' · ' + (res.endpoint || ''), 'ok');
         }
         window.R1.toast('语音试听正常', 'ok');
       })
@@ -492,18 +527,13 @@
 
   function testAsrHealth() {
     var box = state.root.querySelector('[data-el="asrResult"]');
-    var p = editingProfile('asr') || find(state.asr.profiles, state.asr.active);
-    var url = p && p.url ? p.url : '';
-    var token = p && p.token ? p.token : '';
-    if (!url) { showResult(box, '先填一个网关地址', 'err'); return; }
+    var p = activeTarget('asr') || state.asr.profiles[0];
+    if (!p || !p.url) { showResult(box, '先新增一个网关配置', 'err'); return; }
     showResult(box, '正在读取网关用量 /usage …', 'info');
-    window.R1.request('GET', '/api/v1/asr/health?url=' + encodeURIComponent(url) + '&token=' + encodeURIComponent(token), null, 15000)
+    window.R1.request('GET', '/api/v1/asr/health?url=' + encodeURIComponent(p.url) + '&token=' + encodeURIComponent(p.token || ''), null, 15000)
       .then(function (res) {
-        if (res.ok) {
-          showResult(box, '网关可用 · ' + res.endpoint + ' · 账单月 ' + (res.billingMonth || '?') + ' · 重置日 ' + (res.resetDate || '?'), 'ok');
-        } else {
-          showResult(box, (res.error || '用量读取失败') + ' · ' + res.endpoint, 'err');
-        }
+        if (res.ok) showResult(box, '网关可用 · ' + res.endpoint + ' · 账单月 ' + (res.billingMonth || '?') + ' · 重置日 ' + (res.resetDate || '?'), 'ok');
+        else showResult(box, (res.error || '用量读取失败') + ' · ' + res.endpoint, 'err');
       })
       .catch(function (e) { showResult(box, e.message, 'err'); });
   }
@@ -511,16 +541,14 @@
   function testAsrWav(input) {
     var box = state.root.querySelector('[data-el="asrResult"]');
     var f = input.files && input.files[0];
+    var p = activeTarget('asr') || state.asr.profiles[0];
+    if (!p || !p.url) { showResult(box, '先新增一个网关配置', 'err'); return; }
     if (!f) return;
-    var p = editingProfile('asr') || find(state.asr.profiles, state.asr.active);
-    var url = p && p.url ? p.url : '';
-    var token = p && p.token ? p.token : '';
-    if (!url) { showResult(box, '先填一个网关地址', 'err'); return; }
     var reader = new FileReader();
     showResult(box, '正在上传「' + f.name + '」转写…', 'info');
     reader.onload = function () {
-      var b64 = String(reader.result).replace(/^data:[^,]*,/, '');
-      window.R1.request('POST', '/api/v1/asr/test', { url: url, token: token, audio: b64 }, 30000)
+      var b64 = String(reader.result || '').replace(/^data:[^,]*,/, '');
+      window.R1.request('POST', '/api/v1/asr/test', { url: p.url, token: p.token || '', audio: b64 }, 30000)
         .then(function (res) {
           if (res.ok) showResult(box, '转写成功：「' + res.text + '」 · ' + (res.durationMs || 0) + 'ms · ' + (res.via || res.endpoint), 'ok');
           else showResult(box, '转写失败：' + (res.error || '没有返回文本'), 'err');
@@ -532,41 +560,118 @@
     input.value = '';
   }
 
+  // ---------------------------------------------------------------- 事件绑定
+
+  function bindSectionActs() {
+    bindAct('tts-add', function () { openEditor('tts', null); });
+    bindAct('asr-add', function () { openEditor('asr', null); });
+    bindAct('tts-test', testTts);
+    bindAct('asr-health', testAsrHealth);
+    bindAct('asr-wav', function () {
+      var f = state.root.querySelector('[data-el="asrFile"]');
+      if (f) f.click();
+    });
+    var file = state.root.querySelector('[data-el="asrFile"]');
+    if (file) file.addEventListener('change', function () { testAsrWav(this); });
+  }
+
+  function bindAct(act, fn) {
+    var btns = state.root.querySelectorAll('[data-act="' + act + '"]');
+    for (var i = 0; i < btns.length; i++) btns[i].addEventListener('click', fn);
+  }
+
+  function bindDelegation() {
+    var root = state.root;
+    root.addEventListener('keydown', function (e) {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      var node = e.target;
+      var act = node && node.getAttribute ? node.getAttribute('data-act') : null;
+      if (act === 'tts-edit' || act === 'asr-edit') {
+        e.preventDefault();
+        openEditor(act === 'tts-edit' ? 'tts' : 'asr', node.getAttribute('data-id'));
+      }
+    });
+    root.addEventListener('click', function (e) {
+      var node = e.target;
+      while (node && node !== root) {
+        var act = node.getAttribute ? node.getAttribute('data-act') : null;
+        if (act) {
+          if (act.indexOf('pick-') === 0) {
+            e.stopPropagation();
+            pick(act.indexOf('tts') > 0 ? 'tts' : 'asr', node.getAttribute('data-value'));
+            return;
+          }
+          if (act === 'tts-edit' || act === 'asr-edit') {
+            e.stopPropagation();
+            openEditor(act === 'tts-edit' ? 'tts' : 'asr', node.getAttribute('data-id'));
+            return;
+          }
+          if (act === 'open-tts' || act === 'open-asr') {
+            e.stopPropagation();
+            openMenu(act === 'open-tts' ? 'tts' : 'asr');
+            return;
+          }
+        }
+        node = node.parentNode;
+      }
+      closeMenus();
+    });
+  }
+
+  function bindEditor() {
+    bindAct('editor-close', closeEditor);
+    bindAct('editor-cancel', closeEditor);
+    bindAct('editor-save', saveDraft);
+    bindAct('editor-delete', deleteDraft);
+
+    var mask = state.root.querySelector('[data-el="editor"]');
+    if (mask) {
+      mask.addEventListener('click', function (e) {
+        if (e.target === mask) closeEditor();
+      });
+    }
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && state.editor) closeEditor();
+    });
+  }
+
   // ---------------------------------------------------------------- 对外接口
 
   function mount(opts) {
     state.root = el(opts.root);
     state.mobile = !!opts.mobile;
     state.onChange = opts.onChange || function () {};
-    document.addEventListener('click', function (e) {
-      if (!state.root || !state.root.contains(e.target)) closeMenus();
-    });
+    if (!state.root) return;
+    state.root.innerHTML = '<div class="r1-voice-stack" data-el="sections"></div>' + editorShell();
+    bindEditor();
+    bindDelegation();
+    renderSections();
   }
 
   function load(config) {
     var c = config || {};
     state.tts.profiles = normalizeProfiles(c.ttsProfiles, false);
     state.tts.active = normActive(c.ttsActive, state.tts.profiles);
-    if (state.tts.active !== 'auto' && state.tts.active !== 'native') {
-      state.tts.editing = state.tts.active;
-    } else {
-      state.tts.editing = state.tts.profiles[0] ? state.tts.profiles[0].id : '';
-    }
-
     state.asr.profiles = normalizeProfiles(c.asrProfiles, true);
     state.asr.active = normActive(c.asrActive, state.asr.profiles);
-    if (state.asr.active !== 'auto' && state.asr.active !== 'native') {
-      state.asr.editing = state.asr.active;
-    } else {
-      state.asr.editing = state.asr.profiles[0] ? state.asr.profiles[0].id : '';
-    }
-    render();
+    if (state.editor) closeEditor();
+    renderSections();
   }
 
   function patch() {
     var tts = [], asr = [];
-    for (var i = 0; i < state.tts.profiles.length; i++) tts.push(payloadOf('tts', state.tts.profiles[i]));
-    for (var j = 0; j < state.asr.profiles.length; j++) asr.push(payloadOf('asr', state.asr.profiles[j]));
+    for (var i = 0; i < state.tts.profiles.length; i++) {
+      var p = state.tts.profiles[i];
+      var o = { id: p.id, name: p.name, url: p.url, model: p.model, voice: p.voice };
+      if (p.key) o.key = p.key;
+      tts.push(o);
+    }
+    for (var j = 0; j < state.asr.profiles.length; j++) {
+      var a = state.asr.profiles[j];
+      var o2 = { id: a.id, name: a.name, url: a.url };
+      if (a.token) o2.token = a.token;
+      asr.push(o2);
+    }
     return {
       ttsActive: state.tts.active,
       ttsProfiles: tts,
@@ -576,13 +681,12 @@
   }
 
   function afterSave() {
-    // 保存成功后把「现填的密钥」标记成已保存，输入框回到掩码提示状态
     var all = state.tts.profiles.concat(state.asr.profiles);
     for (var i = 0; i < all.length; i++) {
       if (all[i].key) { all[i].hasKey = true; all[i].key = ''; }
       if (all[i].token) { all[i].hasToken = true; all[i].token = ''; }
     }
-    render();
+    renderSections();
   }
 
   window.R1Voice = {
