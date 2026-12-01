@@ -112,7 +112,7 @@ if (Test-Path $webDir) {
 & "$bt\aapt2.exe" link -o "$out\base.apk" -I $jar `
     -A $assets `
     --manifest (Join-Path $root "AndroidManifest.xml") `
-    --version-code $versionCode --version-name $Version `
+    --version-code $versionCode --version-name $Version --replace-version `
     --min-sdk-version 22 --target-sdk-version 22 2>&1 | ForEach-Object { Write-Host "  $_" }
 if (-not (Test-Path "$out\base.apk")) { throw "aapt2 失败" }
 

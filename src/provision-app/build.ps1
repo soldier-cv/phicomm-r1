@@ -81,7 +81,7 @@ Write-Host "[2/6] aapt2 link（生成 R.java + base.apk）" -ForegroundColor Cya
     --auto-add-overlay `
     --manifest (Join-Path $root "AndroidManifest.xml") `
     --java $gen `
-    --version-code $versionCode --version-name $Version `
+    --version-code $versionCode --version-name $Version --replace-version `
     --min-sdk-version 22 --target-sdk-version 28 2>&1 | ForEach-Object { Write-Host "  $_" }
 if (-not (Test-Path "$out\base.apk")) { throw "aapt2 link 失败" }
 
