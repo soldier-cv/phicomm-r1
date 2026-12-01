@@ -62,6 +62,7 @@ public class DeviceOps {
             if (adbOut != null && !adbOut.startsWith("ADB_ERR:")) {
                 return adbOut.trim();
             }
+            Log.w(TAG, "execShell adb fallback: " + adbOut);
         } catch (Throwable t) {
             Log.w(TAG, "execShell adb loopback failed: " + t);
         }
@@ -111,6 +112,27 @@ public class DeviceOps {
     /**
      * 通过原生 TCP 协议与音箱本机 ADB 守护进程 (127.0.0.1:5555) 通信执行命令。
      */
+    /** 本机非回环 IPv4；adbd 的 network transport 才允许执行命令。 */
+    private static String deviceIp() {
+        try {
+            java.util.Enumeration<java.net.NetworkInterface> ifs = java.net.NetworkInterface.getNetworkInterfaces();
+            while (ifs != null && ifs.hasMoreElements()) {
+                java.net.NetworkInterface ni = ifs.nextElement();
+                if (ni == null || !ni.isUp() || ni.isLoopback()) continue;
+                java.util.Enumeration<java.net.InetAddress> addrs = ni.getInetAddresses();
+                while (addrs.hasMoreElements()) {
+                    java.net.InetAddress a = addrs.nextElement();
+                    if (a instanceof java.net.Inet4Address && !a.isLoopbackAddress()) {
+                        String ip = a.getHostAddress();
+                        if (ip != null && !ip.startsWith("127.")) return ip;
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return "127.0.0.1";
+    }
+
     private static String execAdbRaw(String shellCmd) {
         return execAdbRaw(shellCmd, ADB_TIMEOUT_MS);
     }
@@ -125,7 +147,9 @@ public class DeviceOps {
         Socket s = null;
         try {
             s = new Socket();
-            s.connect(new InetSocketAddress("127.0.0.1", ADB_PORT), 3000);
+            // 连本机 WiFi IP（network transport）而非 127.0.0.1：这台设备 user 版 adbd
+            // 对 localhost transport 拒绝执行命令（create_subproc not support）。
+            s.connect(new InetSocketAddress(deviceIp(), ADB_PORT), 3000);
             s.setSoTimeout(timeoutMs);
             InputStream in = s.getInputStream();
             OutputStream out = s.getOutputStream();

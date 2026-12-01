@@ -86,6 +86,7 @@ public final class UpgradeManager {
                     File apk = download(ctx, url);
                     say("下载完成，正在安装");
                     JSONObject r = DeviceOps.installApk(ctx, apk);
+                    Log.i(TAG, "upgrade install result: " + r);
                     if (!r.optBoolean("success")) {
                         running = false;
                         say("安装失败");
@@ -164,15 +165,36 @@ public final class UpgradeManager {
     }
 
     private static File download(Context ctx, String url) throws IOException {
-        File apk = new File(ctx.getCacheDir(), "upgrade.apk");
+        // SSL 握手在这台老设备上偶发超时（网络慢/证书链协商），重试 3 次。
+        IOException last = null;
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            try {
+                return downloadOnce(ctx, url);
+            } catch (IOException e) {
+                last = e;
+                Log.w(TAG, "download attempt " + attempt + " failed: " + e);
+                try { Thread.sleep(1500); } catch (InterruptedException ignored) { }
+            }
+        }
+        throw last != null ? last : new IOException("下载失败");
+    }
+
+    private static File downloadOnce(Context ctx, String url) throws IOException {
+        // 必须落在 shell 可读的外部存储：pm install 经回环 ADB 以 shell 身份执行，
+        // 读不到 app 私有 cache；/data/local/tmp 又是 shell 专属（0771）不可写。
+        // 与 HttpServer OTA 用同一思路（getExternalFilesDir）。
+        File dir = ctx.getExternalFilesDir(null);
+        if (dir == null) dir = ctx.getCacheDir();
+        if (!dir.exists()) dir.mkdirs();
+        File apk = new File(dir, "upgrade.apk");
         if (apk.exists() && !apk.delete()) {
             throw new IOException("无法清理旧安装包");
         }
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
         try {
             applyTls(conn);
-            conn.setConnectTimeout(10000);
-            conn.setReadTimeout(60000);
+            conn.setConnectTimeout(30000);
+            conn.setReadTimeout(120000);
             conn.setInstanceFollowRedirects(true);
             int code = conn.getResponseCode();
             if (code != 200) throw new IOException("下载失败 HTTP " + code);
