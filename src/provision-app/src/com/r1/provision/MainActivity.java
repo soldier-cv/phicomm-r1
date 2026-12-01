@@ -505,11 +505,6 @@ public class MainActivity extends Activity implements View.OnClickListener {
     }
 
     private void checkUpdateManual() {
-        if (pendingApk != null && pendingApk.exists()) {
-            // 已下载，直接进入安装
-            Updater.install(this, pendingApk);
-            return;
-        }
         tvVersion.setText("正在检查更新…");
         tvVersion.setTextColor(getResources().getColor(R.color.r1_fg_muted));
         Updater.check(this, new Updater.Callback() {
@@ -522,37 +517,56 @@ public class MainActivity extends Activity implements View.OnClickListener {
                             return;
                         }
                         if (!info.available) {
+                            // 已是最新：昨天下载的旧包不再复用
+                            pendingApk = null;
                             tvVersion.setText("已是最新版本 v" + info.currentVersion);
                             tvVersion.setTextColor(getResources().getColor(R.color.r1_success));
                             return;
                         }
-                        tvVersion.setText("正在下载 v" + info.latestVersion + "…");
-                        tvVersion.setTextColor(getResources().getColor(R.color.r1_primary));
-                        new Thread(new Runnable() {
-                            public void run() {
-                                try {
-                                    final File apk = Updater.download(MainActivity.this, info.apkUrl, info.latestVersion);
-                                    runOnUiThread(new Runnable() {
-                                        public void run() {
-                                            pendingApk = apk;
-                                            tvVersion.setText("已下载 v" + info.latestVersion + "，点击「检查更新」安装");
-                                            tvVersion.setTextColor(getResources().getColor(R.color.r1_success));
-                                        }
-                                    });
-                                } catch (final Exception e) {
-                                    runOnUiThread(new Runnable() {
-                                        public void run() {
-                                            tvVersion.setText("下载失败：" + e.getMessage());
-                                            tvVersion.setTextColor(getResources().getColor(R.color.r1_warn));
-                                        }
-                                    });
-                                }
-                            }
-                        }).start();
+                        // 只有「版本号对得上 + 校验通过」的本地包才直接安装。
+                        // 否则（比如昨天下的旧版本、或文件被截断）一律重新下载。
+                        if (Updater.verifyDownloaded(MainActivity.this, pendingApk, info)) {
+                            Updater.install(MainActivity.this, pendingApk);
+                            return;
+                        }
+                        pendingApk = null;
+                        startDownload(info);
                     }
                 });
             }
         });
+    }
+
+    private void startDownload(final Updater.UpdateInfo info) {
+        tvVersion.setText("正在下载 v" + info.latestVersion + "…");
+        tvVersion.setTextColor(getResources().getColor(R.color.r1_primary));
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    final File apk = Updater.download(MainActivity.this, info);
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            if (!Updater.verifyDownloaded(MainActivity.this, apk, info)) {
+                                pendingApk = null;
+                                tvVersion.setText("下载的文件未通过校验，请稍后重试");
+                                tvVersion.setTextColor(getResources().getColor(R.color.r1_warn));
+                                return;
+                            }
+                            pendingApk = apk;
+                            tvVersion.setText("已下载 v" + info.latestVersion + "，点击「检查更新」安装");
+                            tvVersion.setTextColor(getResources().getColor(R.color.r1_success));
+                        }
+                    });
+                } catch (final Exception e) {
+                    runOnUiThread(new Runnable() {
+                        public void run() {
+                            tvVersion.setText("下载失败：" + e.getMessage());
+                            tvVersion.setTextColor(getResources().getColor(R.color.r1_warn));
+                        }
+                    });
+                }
+            }
+        }).start();
     }
 
     @Override

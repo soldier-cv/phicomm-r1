@@ -1,0 +1,50 @@
+name: Release Tooling Verification
+
+# 发布工具链的回归测试（不连设备、不连 Gitee、不需要令牌）：
+#   1. 配网 App 在线升级的纯逻辑（版本挑选、哈希校验、旧包复用拦截）；
+#   2. Gitee 附件同步脚本（同产品线保留当前 + 上一版、源码包不删、先小后大、重跑幂等）。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/provision-app/**'
+      - '.github/scripts/**'
+      - '.github/workflows/verify-release.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'src/provision-app/**'
+      - '.github/scripts/**'
+      - '.github/workflows/verify-release.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: verify-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Node 26
+        uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+
+      - name: Run updater logic tests
+        shell: pwsh
+        run: pwsh -NoProfile -File src/provision-app/tools/test-updater.ps1
+
+      - name: Run Gitee release script tests
+        shell: pwsh
+        run: pwsh -NoProfile -File .github/scripts/test-gitee-release.ps1

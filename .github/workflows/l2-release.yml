@@ -23,20 +23,20 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
       - name: Setup Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Node 20
-        uses: actions/setup-node@v4
+      - name: Setup Node 26
+        uses: actions/setup-node@v5
         with:
-          node-version: '20'
+          node-version: '26'
 
       - name: Ensure Android SDK components
         shell: pwsh
@@ -153,26 +153,37 @@ jobs:
         if: ${{ github.ref_type == 'tag' }}
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           $ver = '${{ steps.ver.outputs.version }}'
           $tag = '${{ github.ref_name }}'
           New-Item -ItemType Directory -Force -Path publish | Out-Null
           Copy-Item 'src/l2-app/build/r1brain.apk' "publish/r1brain-v$ver.apk" -Force
-          $url = "https://github.com/${{ github.repository }}/releases/download/$tag/r1brain-v$ver.apk"
+          $apk = "publish/r1brain-v$ver.apk"
+          $ghUrl = "https://github.com/${{ github.repository }}/releases/download/$tag/r1brain-v$ver.apk"
+          # Gitee 清单指向 Gitee 附件，保证国内网络下不是只镜像了清单。
+          $giteeUrl = "https://gitee.com/huaxudong/phicomm-r1/releases/download/$tag/r1brain-v$ver.apk"
           $notes = ((git tag -l --format='%(contents)' $tag) -join "`n").Trim()
           if (-not $notes) { $notes = (git log -1 --pretty=%B).Trim() }
           if ([string]::IsNullOrWhiteSpace($notes)) { $notes = "R1 音箱端 L2 v$ver" }
+          $size = (Get-Item $apk).Length
+          $sha = (Get-FileHash -Algorithm SHA256 $apk).Hash.ToLower()
           $obj = [ordered]@{
             version   = $ver
             notes     = $notes
             pub_date  = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-            platforms = @{ android = @{ url = $url; signature = '' } }
+            platforms = @{
+              android = @{ url = $ghUrl; sha256 = $sha; size = $size; signature = '' }
+            }
           }
           $obj | ConvertTo-Json -Depth 5 | Out-File -Path publish/latest-l2.json -Encoding utf8NoBOM
+          $obj.platforms.android.url = $giteeUrl
+          $obj | ConvertTo-Json -Depth 5 | Out-File -Path publish/latest-l2-gitee.json -Encoding utf8NoBOM
+          Write-Host "sha256=$sha size=$size"
           Get-Content publish/latest-l2.json
 
       - name: Upload build artifact (manual run)
         if: ${{ github.ref_type != 'tag' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: r1brain-v${{ steps.ver.outputs.version }}
           path: src/l2-app/build/r1brain.apk
@@ -180,7 +191,7 @@ jobs:
 
       - name: Create GitHub Release
         if: ${{ github.ref_type == 'tag' }}
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             publish/r1brain-v${{ steps.ver.outputs.version }}.apk
@@ -197,6 +208,7 @@ jobs:
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
         run: |
+          $ErrorActionPreference = 'Stop'
           if (-not $env:GITEE_TOKEN) {
             Write-Host "::warning::未配置 GITEE_TOKEN，跳过 Gitee 镜像"
             exit 0
@@ -205,7 +217,6 @@ jobs:
           $repo = 'phicomm-r1'
           $tag = '${{ github.ref_name }}'
           $ver = '${{ steps.ver.outputs.version }}'
-          $api = "https://gitee.com/api/v5/repos/$owner/$repo"
 
           $remoteUrl = "https://${owner}:$($env:GITEE_TOKEN)@gitee.com/$owner/$repo.git"
           git remote remove gitee 2>$null
@@ -218,24 +229,8 @@ jobs:
           git push gitee "${mirror}:refs/tags/$tag" --force 2>&1 | ForEach-Object { Write-Host "  git: $_" }
           if ($LASTEXITCODE -ne 0) { throw "推送 tag 到 Gitee 失败" }
 
-          $id = $null
-          $create = & curl.exe -s -X POST "$api/releases" `
-            -F "access_token=$($env:GITEE_TOKEN)" -F "tag_name=$tag" `
-            -F "target_commitish=main" -F "name=R1 音箱端 L2 $tag" `
-            -F "body=v$ver" -F "prerelease=false"
-          try { $id = ($create | ConvertFrom-Json).id } catch {}
-          if (-not $id) {
-            try { $id = (& curl.exe -s "$api/releases/tags/$tag?access_token=$($env:GITEE_TOKEN)" | ConvertFrom-Json).id } catch {}
-          }
-          if (-not $id) { throw "未拿到 Gitee Release id" }
-          foreach ($f in @("publish/r1brain-v$ver.apk", "publish/latest-l2.json")) {
-            if (-not (Test-Path $f)) { throw "待上传文件不存在: $f" }
-            $n = Split-Path $f -Leaf
-            $nf = (Resolve-Path $f).Path.Replace('\','/')
-            $resp = & curl.exe -s -S -X POST "$api/releases/$id/attach_files?access_token=$($env:GITEE_TOKEN)" `
-              -F "access_token=$($env:GITEE_TOKEN)" `
-              -F "file=@$nf;filename=$n;type=application/octet-stream" 2>&1 | Out-String
-            Write-Host "Gitee 上传 $n -> $resp"
-            if ($resp -notmatch '"(id|browser_download_url)"') { throw "Gitee 附件 $n 上传失败: $resp" }
-            Start-Sleep -Seconds 1
-          }
+          & (Join-Path $PWD '.github/scripts/gitee-release.ps1') `
+            -Owner $owner -Repo $repo -Tag $tag -TagPrefixes 'l2-' `
+            -ReleaseName "R1 音箱端 L2 $tag" -Body "v$ver" `
+            -ManifestPath 'publish/latest-l2-gitee.json' -ManifestName 'latest-l2.json' `
+            -Assets "publish/r1brain-v$ver.apk"

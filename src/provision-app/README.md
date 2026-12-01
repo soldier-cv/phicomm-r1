@@ -36,24 +36,61 @@ pwsh -File .\src\provision-app\build.ps1 -签名密钥 <path> -StorePass <pwd> -
 App 内置检查更新（`Updater.java`）：
 
 - 启动时静默检查一次；「高级设置 → 检查更新」可手动触发。
-- 清单来源 **Gitee 优先、GitHub 降级**：读取 Release 附件 `latest.json`，取 `platforms.android.url`。
+- 清单来源 **Gitee 优先、GitHub 降级**：Gitee 侧按 tag 版本号挑最新发行版
+  （不用 `/releases/latest` 的「最后更新」语义），读取该发行版的 `latest.json`；
+  Gitee 不可用时回退 GitHub 发行版列表里版本最高的 `provision-v*`（GitHub 的
+  `/releases/latest` 是仓库级的，最新 L2 发行版会把配网清单顶成 404）。
+- 下载同样主备两路：清单地址 404（例如旧附件已被 Gitee 配额清理）时，
+  先按版本号重新找 Gitee 同名附件 `r1provision-v<版本>.apk`，再回退 GitHub 清单；
+  下载地址必须 `https://` 且主机属于 gitee.com / github.com / githubusercontent.com。
+- 最新发行版的 `latest.json` 缺失或与 tag 版本不一致时直接提示「清单暂不可用」，
+  不会拿上一版清单冒充最新，也不会静默显示「已是最新」。
+- 本地安装包按 **版本号 + 大小 + SHA-256** 校验后才复用，并读取 APK 内的 `versionName`
+  再核对一次；昨天下载的旧版本不会被当成今天的新版本安装（`Updater.verifyDownloaded`）。
+- 下载先写 `.part`，校验通过才改名落盘；成功后清理其它旧包/半截包。
 - 有新版本时下载 APK，再拉起系统安装器（需用户确认；Android 不允许非 root 静默安装）。
-- 下载地址硬校验：必须 `https://` 且主机属于 gitee.com / github.com / githubusercontent.com。
 
-`latest.json` 结构（由 CI 生成）：
+`latest.json` 结构（由 CI 生成；Gitee 上的清单会把 `url` 改写成 Gitee 附件地址）：
 
 ```json
 {
   "version": "0.2.0",
   "notes": "...",
   "pub_date": "2026-11-30T00:00:00Z",
-  "platforms": { "android": { "url": "https://.../r1provision-v0.2.0.apk", "signature": "" } }
+  "platforms": {
+    "android": {
+      "url": "https://.../r1provision-v0.2.0.apk",
+      "sha256": "…64 位小写十六进制…",
+      "size": 67890,
+      "signature": ""
+    }
+  }
 }
+```
+
+升级逻辑的桌面回归测试（不连设备、不联网）：
+
+```powershell
+pwsh -NoProfile -File .\src\provision-app\tools\test-updater.ps1
 ```
 
 ## 发布（GitHub Actions）
 
-推 `v*` tag 触发 `.github/workflows/provision-release.yml`：构建 APK → 验签 → 发 GitHub Release（含 `latest.json`）→ 可选同步 Gitee。
+推 `provision-v*` tag 触发 `.github/workflows/provision-release.yml`：跑升级逻辑测试 →
+构建 APK → 验签 → 发 GitHub Release（含 `latest.json`）→ 可选同步 Gitee。
+
+### Gitee 镜像与 1GB 附件配额
+
+Gitee 免费仓库 **附件单文件 100MB、单仓库附件总容量 1GB**。`.github/scripts/gitee-release.ps1`
+统一处理：
+
+- 发版前删除同产品线更早发行版的附件，**只保留当前 + 上一版**，源码 zip/tar.gz 不删；
+- 先上传小文件（`latest.json`）再上传大文件（APK），单个附件失败不中断其余，最后统一报错；
+- 上传后复核附件名/大小，并检查总容量（默认 900MB 告警线）；
+- 同一 tag 重跑会先删同名旧附件，不会留下重复附件。
+
+本仓库当前只发布 APK（配网约 70KB、L2 约 0.4MB/版），1GB 配额足够保留很久；真正决定能否长期发版的是
+**保留策略**而不是配额本身。若以后发布几十 MB 的固件包，`-KeepReleases` 可降到 1（只留当前版）。
 
 ### ⚠️ 签名一致性（升级的命门）
 

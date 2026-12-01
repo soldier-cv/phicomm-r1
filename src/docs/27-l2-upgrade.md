@@ -29,6 +29,13 @@
 - `DeviceOps.deviceIp()`：`execShell` 连本机 WiFi IP 而非 127.0.0.1，简单命令（重启、清理等）更可靠。
 - 8686 控制台的 web 上传按钮：保留（上传/落盘可用），但安装受上述限制。
 
+## 发版与 Gitee 镜像
+
+- 两条产品线（`l2-` / `provision-`）共用 Gitee 仓库与 1GB 附件配额。
+  `.github/scripts/gitee-release.ps1` 按 tag 前缀分线清理：只保留当前 + 上一版，
+  源码 zip/tar.gz 不删，先上传小文件再传 APK，单个附件失败不中断其余、最后统一报错。
+- 当前 APK 约 0.4MB（r1brain 实测约 405KB），1GB 配额足够；若以后发布几十 MB 的固件包，把 `-KeepReleases` 降到 1。
+
 ## 升级方式（当前唯一可行）
 
 ```powershell
