@@ -240,7 +240,7 @@ jobs:
             try { $id = (& curl.exe -s "$api/releases/tags/$tag?access_token=$($env:GITEE_TOKEN)" | ConvertFrom-Json).id } catch {}
           }
           if (-not $id) { throw "未拿到 Gitee Release id" }
-          foreach ($f in @('publish/r1provision-v' + $ver + '.apk','publish/latest.json')) {
+          foreach ($f in @("publish/r1provision-v$ver.apk", "publish/latest.json")) {
             if (-not (Test-Path $f)) { throw "待上传文件不存在: $f" }
             $n = Split-Path $f -Leaf
             $nf = (Resolve-Path $f).Path.Replace('\','/')
