@@ -3,7 +3,7 @@
 本项目遵循 [Semantic Versioning (SemVer)](https://semver.org/lang/zh-CN/) 语义化版本规范。
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
-## [Unreleased]
+## [v0.7.0] - 2026-12-01
 
 ### Added
 - **语音配置支持多份、由系统自动选**：TTS / ASR 各自保存一份配置列表（名称 + 地址 + 密钥/令牌 + 模型 + 音色），设置页「使用配置」可选「自动选择 / 原厂 / 某一份」。自动模式按列表顺序逐个尝试，整段失败才换下一份，全部失败才回落原厂；桌面端与移动端共用同一套实现（`web/assets/voice-profiles.js`）。新增与编辑走弹出层（桌面居中卡片、移动底部抽屉），页面只保留清单，避免设置页越堆越长；草稿可直接在弹出层里试听，不必先保存。
@@ -21,6 +21,25 @@
 
 ### Changed
 - 配置统一走原子接口：自建曲库歌词走 `Config` 读地址/令牌，未手写字段映射。
+
+## [配网 v0.1.2] - 2026-12-01
+
+### Added
+- 升级链路桌面回归测试：`src/provision-app/tools/test-updater.ps1`（版本挑选、清单解析、地址可信性、大小/SHA-256 校验、旧包复用拦截），新增 `verify-release.yml` 在 CI 上跑。
+- Gitee 发布统一脚本 `.github/scripts/gitee-release.ps1`：同产品线只保留当前 + 上一版附件（按 tag 版本号判定）、跳过源码包、先小后大上传、单附件失败继续、最后统一报错，并复核附件与 1GB 配额；配套本地 mock 测试 `test-gitee-release.ps1`。
+
+### Fixed
+- **升级会装回旧版本 / 卡在 404**：手动检查更新先看本地 `pendingApk` 直接安装，跳过了版本检查；昨天下载的 v0.1.0 在今天发布 v0.1.2 后仍会被装回去。现在每次都重新取清单，本地包必须版本号、大小、SHA-256 与 APK 内 `versionName` 全部对得上才复用。
+- **Gitee 旧附件被清后无法升级**：下载只试清单里那一个地址，404 就结束，且 Gitee 清单里的 `url` 指向 GitHub（国内常常下不动）。现在 Gitee 清单指向 Gitee 附件，下载失败会按版本号重找 Gitee 同名附件（`r1provision-v<版本>.apk`）、再回退 GitHub 清单；主备都失败才报错。
+- **Gitee「最新发行版」按最后更新排序**：清理旧附件可能把旧发行版顶成 latest，客户端会拿到旧清单。改为按 tag 版本号挑最新发行版，并按产品线（`provision-` / `l2-`）隔离。
+- **GitHub 降级被 L2 发版顶掉**：`/releases/latest/download/latest.json` 是仓库级的，最近的 L2 发行版会让配网的降级清单 404。改为按 `provision-v*` 版本挑发行版再取附件。
+- **最新发行版缺清单不再静默降级**：`latest.json` 缺失或与 tag 版本不一致时明确提示「更新清单暂不可用」，不会拿上一版清单显示「已是最新」。
+- **下载地址白名单收紧**：`githubusercontent.com` 必须带前导点匹配，避免 `evilgithubusercontent.com` 被判为可信。
+- 下载不再直接覆盖正式文件：先写 `.part` 并校验，失败不留半截包；成功后清理其它旧包。
+
+### Changed
+- 配网 App 版本升到 `0.1.2`（manifest 同步；CI 仍以 tag 版本为准）。
+- Gitee 清理只按显式产品线前缀（配网 `provision-`、L2 `l2-`）执行，不再把裸 `v0.x` 历史 tag 归到 L2 线；「上一版」按 tag 版本号而非创建时间判定。
 
 ## [v0.6.0] - 2026-11-29
 
