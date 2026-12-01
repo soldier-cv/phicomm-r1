@@ -169,6 +169,8 @@ public final class UpdaterCoreTest {
 
         check(UpdaterCore.manifestMatchesTag("0.4.0", "0.4.0"), "清单与 tag 一致");
         check(UpdaterCore.manifestMatchesTag("v0.4.0", "0.4.0"), "容忍 v 前缀");
+        check(UpdaterCore.manifestMatchesTag("0.1.3", "0.1.3"), "配网 v0.1.3 清单与 tag 一致");
+        check(UpdaterCore.manifestMatchesTag("0.7.1", "0.7.1"), "L2 v0.7.1 清单与 tag 一致");
         check(!UpdaterCore.manifestMatchesTag("0.3.0", "0.4.0"), "清单比 tag 旧时拒绝");
         check(!UpdaterCore.manifestMatchesTag("", "0.4.0"), "空清单版本拒绝");
     }

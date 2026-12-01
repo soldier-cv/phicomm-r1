@@ -224,11 +224,11 @@ jobs:
           prerelease: false
           generate_release_notes: false
 
-      # Gitee 镜像（可选）：配置了 GITEE_TOKEN 才同步，失败不阻断 GitHub 发版。
-      # 仍然推送代码树/tag（README、源码可用），附件交给可复用脚本统一清理与上传。
+      # Gitee 镜像（可选）：配置了 GITEE_TOKEN 才同步。
+      # 失败会让本次 job 变红，但 GitHub Release 已在前一步发布，不会丢包。
+      # 仍推送代码树/tag（README、源码可用），附件交给可复用脚本统一清理与上传。
       - name: Sync to Gitee
         if: ${{ github.ref_type == 'tag' }}
-        continue-on-error: true
         shell: pwsh
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}

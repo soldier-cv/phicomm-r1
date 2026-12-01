@@ -161,6 +161,20 @@ try {
     Assert (@((Release $s3 'v0.5.1').assets).Count -eq 1) '裸 v0.x tag 不属于 L2 线，不被清理'
     Assert (@((Release $s3 'provision-v0.4.0').assets).Count -eq 2) 'L2 发版不影响配网发行版'
 
+    # 上传失败必须让脚本失败（去掉 continue-on-error 后 CI 步骤才会变红）。
+    $failState = Join-Path $work 'fail-state.json'
+    '{"calls":[],"releases":[]}' | Set-Content -Path $failState -Encoding UTF8
+    $env:MOCK_GITEE_STATE = $failState
+    $env:MOCK_FAIL_UPLOAD = 'latest.json'
+    $failed = $false
+    try {
+        & $releaseScript @releaseArgs
+    } catch {
+        $failed = $true
+    }
+    Assert $failed '附件上传失败时脚本必须报错（让 CI 变红）'
+    Remove-Item Env:MOCK_FAIL_UPLOAD -ErrorAction SilentlyContinue
+
     Write-Host "test-gitee-release: OK ($checks checks)" -ForegroundColor Green
 }
 finally {

@@ -203,7 +203,6 @@ jobs:
 
       - name: Sync to Gitee
         if: ${{ github.ref_type == 'tag' }}
-        continue-on-error: true
         shell: pwsh
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}

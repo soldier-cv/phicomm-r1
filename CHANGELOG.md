@@ -3,6 +3,23 @@
 本项目遵循 [Semantic Versioning (SemVer)](https://semver.org/lang/zh-CN/) 语义化版本规范。
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [v0.7.1] - 2026-12-01
+
+### Fixed
+- 仓库内 `AndroidManifest.xml` 的版本信息与构建产物对齐：`versionCode` 由 11 改为 701、`versionName` 0.7.1，避免本地/手动构建与 CI 从 tag 推导出的版本号不一致。
+
+### Changed
+- L2 版本 0.7.1。
+
+## [配网 v0.1.3] - 2026-12-01
+
+### Fixed
+- **Gitee 附件同步失败不再被吞**：发布步骤去掉 `continue-on-error`。当前发行版同名附件删除后若上传失败，job 直接变红，避免 Gitee 缺清单/APK 而 CI 仍显示成功（GitHub Release 已先发布，不受影响）。
+- **上传后资产门禁**：`gitee-release.ps1` 复核每个附件必须恰好存在 1 份、大小一致、下载地址属于 gitee.com；缺失/重复/大小不符/地址异常都会让发布失败。
+
+### Changed
+- 配网 App 版本 0.1.3（manifest 0.1.3 / 103）。
+
 ## [v0.7.0] - 2026-12-01
 
 ### Added

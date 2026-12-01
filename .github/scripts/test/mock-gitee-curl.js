@@ -81,15 +81,19 @@ if (parts[0] !== 'releases') {
     const filePath = spec.slice(at + 1, semi >= 0 ? semi : spec.length);
     const nameMatch = /filename=([^;]+)/.exec(spec);
     const name = nameMatch ? nameMatch[1] : path.basename(filePath);
-    const size = fs.statSync(filePath).size;
-    const asset = {
-      id: 1000 + (rel.assets || []).length,
-      name,
-      size,
-      browser_download_url: `https://gitee.com/o/r/releases/download/${rel.tag_name}/${name}`,
-    };
-    rel.assets = [...(rel.assets || []), asset];
-    respond(201, asset);
+    if (process.env.MOCK_FAIL_UPLOAD && process.env.MOCK_FAIL_UPLOAD === name) {
+      respond(500, { message: 'mock upload failure for ' + name });
+    } else {
+      const size = fs.statSync(filePath).size;
+      const asset = {
+        id: 1000 + (rel.assets || []).length,
+        name,
+        size,
+        browser_download_url: `https://gitee.com/o/r/releases/download/${rel.tag_name}/${name}`,
+      };
+      rel.assets = [...(rel.assets || []), asset];
+      respond(201, asset);
+    }
   }
 } else if (method === 'DELETE' && parts.length === 4 && parts[2] === 'attach_files') {
   const rel = releaseById(parts[1]);

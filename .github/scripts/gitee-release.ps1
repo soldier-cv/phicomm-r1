@@ -313,14 +313,19 @@ if (-not $DryRun) {
     $final = @(Get-Attachments $releaseId)
     foreach ($u in $uploads) {
         $hit = @($final | Where-Object { [string]$_.name -eq $u.Name })
-        if ($hit.Count -eq 0) {
-            $script:failures.Add("复核失败：发行版 $Tag 上找不到 $($u.Name)")
+        if ($hit.Count -ne 1) {
+            # 0 = 上传失败/被删；>1 = 重跑留下同名重复。两种都不允许发版。
+            $script:failures.Add("复核失败：发行版 $Tag 上 $($u.Name) 期望 1 份，实际 $($hit.Count) 份")
             continue
         }
         $expected = (Get-Item $u.Path).Length
         $actual = [long]$hit[0].size
         if ($actual -gt 0 -and $actual -ne $expected) {
             $script:failures.Add("复核失败：$($u.Name) 大小 $actual != 本地 $expected")
+        }
+        $downloadUrl = [string]$hit[0].browser_download_url
+        if (-not $downloadUrl.StartsWith('https://gitee.com/')) {
+            $script:failures.Add("复核失败：$($u.Name) 下载地址不可用：$downloadUrl")
         }
     }
 
@@ -348,6 +353,7 @@ if (-not $DryRun) {
 
 if ($script:failures.Count -gt 0) {
     $lines = $script:failures | ForEach-Object { "  - $_" }
+    Write-Host "::error::Gitee 附件同步失败，版本 $Tag 的发行版不完整"
     throw ("Gitee 发布未完全成功（GitHub Release 不受影响）：`n" + ($lines -join "`n"))
 }
 
