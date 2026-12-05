@@ -241,6 +241,8 @@ jobs:
       # 仍推送代码树/tag（README、源码可用），附件交给可复用脚本统一清理与上传。
       - name: Sync to Gitee
         if: ${{ github.ref_type == 'tag' }}
+        # 跨境 push 偶发挂住；3 次重试 + 超时兜底，避免发版 job 无限等待。
+        timeout-minutes: 15
         shell: pwsh
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
@@ -272,10 +274,10 @@ jobs:
 
           $mirror = git -c user.name=ci -c user.email=ci@local commit-tree $tree -m "mirror $tag"
           if (-not $mirror) { throw "构造 Gitee 镜像 commit 失败" }
-          # fetch 远端基线 + 退避重试 3 次，兜住跨境链路抖动与并发写拒绝。
+          # 并发写已由全局 concurrency 组串行化；这里只对跨境链路抖动退避重试。
+          # 不要 fetch 远端基线：实测跨境 fetch 会把 push 拖到 11 分钟且无超时保护。
           $pushed = $false
           for ($attempt = 1; $attempt -le 3; $attempt++) {
-            git fetch gitee main 2>$null
             git push gitee "${mirror}:refs/heads/main" --force 2>&1 | ForEach-Object { Write-Host "  git: $_" }
             if ($LASTEXITCODE -eq 0) { $pushed = $true; break }
             if ($attempt -lt 3) { Start-Sleep -Seconds ($attempt * 10); Write-Host "::warning::Gitee main push 第 $attempt 次失败，重试" }

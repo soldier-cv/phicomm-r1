@@ -22,6 +22,8 @@ concurrency:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    # 跨境 push 偶发挂住；3 次重试 + 单步超时兜底，避免 job 无限等待。
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
         with:
@@ -44,15 +46,11 @@ jobs:
           mirror="$(git -c user.name=ci -c user.email=ci@local commit-tree "$tree" -m "mirror $(git rev-parse --short HEAD)")"
 
           # 跨境 push 到 Gitee 偶发断连（curl 55 / RPC failed）或被并发写拒绝
-          # （incorrect old value provided）。先 fetch 远端当前基线，再退避重试 3 次。
-          # 已有全局 concurrency 组串行化，这里重试只是为了兜住链路抖动。
+          # （incorrect old value provided）。并发写已由全局 concurrency 组串行化解决；
+          # 这里只对链路抖动做退避重试，不 fetch 远端基线 —— 实测跨境 fetch 会让
+          # 这一步从 ~10 分钟拖到 11.5 分钟，且无超时保护时有挂死风险。
           ok=0
           for attempt in 1 2 3; do
-            if git fetch gitee main 2>/dev/null; then
-              :
-            else
-              echo "::warning::fetch Gitee main 失败（第 ${attempt} 次），继续尝试 push"
-            fi
             if git push gitee "${mirror}:refs/heads/main" --force; then
               ok=1
               break
