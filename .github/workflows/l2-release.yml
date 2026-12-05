@@ -26,6 +26,9 @@ jobs:
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
+          # 必须取 tag：发版说明取自 tag 附注消息，且 tag 触发时 github.sha 是 tag 对象。
+          # 默认 checkout 不 fetch tags，会导致 git tag -l 为空、rev-parse 取不到 tag 对象。
+          fetch-tags: true
 
       - name: Setup Java 17
         uses: actions/setup-java@v5
@@ -163,7 +166,9 @@ jobs:
           # Gitee 清单指向 Gitee 附件，保证国内网络下不是只镜像了清单。
           $giteeUrl = "https://gitee.com/huaxudong/phicomm-r1/releases/download/$tag/r1brain-v$ver.apk"
           $notes = ((git tag -l --format='%(contents)' $tag) -join "`n").Trim()
-          if (-not $notes) { $notes = (git log -1 --pretty=%B).Trim() }
+          # 取不到 tag 附注消息时，用 tag 指向的那个 commit，而不是 git log -1
+          # （后者是「最后一次提交」，可能是发版后的杂项修复，与本次版本无关）。
+          if (-not $notes) { $notes = (git log -1 --pretty=%B "${tag}^{commit}").Trim() }
           if ([string]::IsNullOrWhiteSpace($notes)) { $notes = "R1 音箱端 L2 v$ver" }
           $size = (Get-Item $apk).Length
           $sha = (Get-FileHash -Algorithm SHA256 $apk).Hash.ToLower()
@@ -220,7 +225,15 @@ jobs:
           $remoteUrl = "https://${owner}:$($env:GITEE_TOKEN)@gitee.com/$owner/$repo.git"
           git remote remove gitee 2>$null
           git remote add gitee $remoteUrl
-          $tree = git rev-parse "${{ github.sha }}^{tree}"
+          # github.sha 在 tag 触发时是「tag 对象」的 SHA（附注 tag），不是 commit SHA。
+          # checkout 默认不取 tag 对象，直接用会 rev-parse 失败或取到空 tree，
+          # 导致构造出错误的镜像 commit、推 tag 时冲突。这里统一解析成 commit 再取 tree。
+          $commit = git rev-parse "${tag}^{commit}"
+          if (-not $commit) { throw "无法解析 $tag 指向的 commit" }
+          $tree = git rev-parse "${commit}^{tree}"
+          if (-not $tree) { throw "无法解析 $commit 的 tree" }
+          Write-Host "tag=$tag commit=$commit tree=$tree"
+
           $mirror = git -c user.name=ci -c user.email=ci@local commit-tree $tree -m "mirror $tag"
           if (-not $mirror) { throw "构造 Gitee 镜像 commit 失败" }
           git push gitee "${mirror}:refs/heads/main" --force 2>&1 | ForEach-Object { Write-Host "  git: $_" }

@@ -31,6 +31,9 @@ jobs:
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
+          # 必须取 tag：发版说明取自 tag 附注消息，且 tag 触发时 github.sha 是 tag 对象。
+          # 默认 checkout 不 fetch tags，会导致 git tag -l 为空、rev-parse 取不到 tag 对象。
+          fetch-tags: true
 
       - name: Setup Java 17
         uses: actions/setup-java@v5
@@ -185,8 +188,14 @@ jobs:
           # Gitee 清单必须指向 Gitee 自己的附件地址，否则「Gitee 优先」只优先了清单、
           # 下载仍然回 GitHub，国内网络下升级照样卡住。
           $giteeUrl = "https://gitee.com/huaxudong/phicomm-r1/releases/download/$tag/r1provision-v$ver.apk"
+          # 发版说明：优先用 tag 附注消息（人工写的发版摘要）。
+          # 取不到才回退到 commit 说明——但必须用 tag 指向的那个 commit，
+          # 不能用 git log -1：那是「最后一次提交」，可能只是发版后的钩子/杂项修复，
+          # 写进 Release 会让用户看到与本次版本无关的内容。
           $notes = ((git tag -l --format='%(contents)' $tag) -join "`n").Trim()
-          if (-not $notes) { $notes = (git log -1 --pretty=%B).Trim() }
+          if (-not $notes) {
+            $notes = (git log -1 --pretty=%B "${tag}^{commit}").Trim()
+          }
           if ([string]::IsNullOrWhiteSpace($notes)) { $notes = "R1 配网助手 v$ver" }
           $size = (Get-Item $apk).Length
           $sha = (Get-FileHash -Algorithm SHA256 $apk).Hash.ToLower()
@@ -248,7 +257,16 @@ jobs:
           $remoteUrl = "https://${owner}:$($env:GITEE_TOKEN)@gitee.com/$owner/$repo.git"
           git remote remove gitee 2>$null
           git remote add gitee $remoteUrl
-          $tree = git rev-parse "${{ github.sha }}^{tree}"
+
+          # github.sha 在 tag 触发时是「tag 对象」的 SHA（附注 tag），不是 commit SHA。
+          # checkout 默认不取 tag 对象，直接用会 rev-parse 失败或取到空 tree，
+          # 导致构造出错误的镜像 commit、推 tag 时冲突。这里统一解析成 commit 再取 tree。
+          $commit = git rev-parse "${tag}^{commit}"
+          if (-not $commit) { throw "无法解析 $tag 指向的 commit" }
+          $tree = git rev-parse "${commit}^{tree}"
+          if (-not $tree) { throw "无法解析 $commit 的 tree" }
+          Write-Host "tag=$tag commit=$commit tree=$tree"
+
           $mirror = git -c user.name=ci -c user.email=ci@local commit-tree $tree -m "mirror $tag"
           if (-not $mirror) { throw "构造 Gitee 镜像 commit 失败" }
           git push gitee "${mirror}:refs/heads/main" --force 2>&1 | ForEach-Object { Write-Host "  git: $_" }
