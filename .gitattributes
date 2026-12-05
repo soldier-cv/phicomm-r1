@@ -27,3 +27,4 @@
 *.jar binary
 *.dex binary
 *.jks binary
+.githooks/* text eol=lf

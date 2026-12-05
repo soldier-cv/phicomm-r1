@@ -1,5 +1,8 @@
 # 斐讯 R1 智脑项目 (Phicomm R1) — Agent 工作规约
 
+技能入口：先读 `skill-ops`，再读 `dev-commons`；本仓为 Android/嵌入式项目，无类型技能（见 skill-ops 路由表；技能包 github.com/soldier-cv/skills）。
+提交钩子：clone 后执行 `git config core.hooksPath .githooks`（中文提交说明由 commit-msg 钩子检查）。
+
 ## 0. 项目定位
 - 一句话说明：斐讯 R1 音箱（rk322x-box Android 5.1.1）重做语音助手（L1 硬件桥底座 + L2 业务 App `com.r1.brain` + L3 静态 Web 控制台）。
 - 仓库地址：`https://github.com/soldier-cv/phicomm-r1`
@@ -23,7 +26,7 @@
   - 客户交付：`一键安装包/一键安装.bat`（Windows 自动化交付包）。
 
 ## 2. 硬规则（带可执行验证方式）
-1. **界面文本纪律（§0.2）**：严禁在控制台 UI 堆砌开发需求说明、设计思路或「本功能实现/为了满足需求」等叙述，界面文案仅允许呈现用户所需的状态、操作与错误说明。
+1. **界面文本纪律**：严禁在控制台 UI 堆砌开发需求说明、设计思路或「本功能实现/为了满足需求」等叙述，界面文案仅允许呈现用户所需的状态、操作与错误说明。
    - 验证命令：`grep -rn "本功能实现\|为了满足需求" src/web/` 必须 0 命中。
 2. **麦克风独占性与喇叭播报闭环**：物理单麦克风被原厂 HAL 100% 独占，L2 严禁尝试自行采集麦克风；语音指令回复必须经过喇叭发声，不可仅用网页文字替代播报。
    - 验证命令：`grep -rn "AudioRecord" src/l2-app/src/` 必须 0 命中（仅 L1 允许桥接）。
