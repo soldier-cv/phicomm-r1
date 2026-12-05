@@ -203,6 +203,15 @@
                     android:textSize="17sp"
                     android:textStyle="bold" />
 
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="2.4G 和 5G 都支持。若同名 WiFi 有两个，5G 连不上时换 2.4G 那个。"
+                    android:textColor="@color/r1_fg_muted"
+                    android:textSize="12sp"
+                    android:lineSpacingExtra="3dp" />
+
                 <ListView
                     android:id="@+id/wifiList"
                     android:layout_width="match_parent"

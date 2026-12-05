@@ -8,7 +8,6 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.net.ConnectivityManager;
-import android.net.DhcpInfo;
 import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
@@ -16,6 +15,7 @@ import android.net.NetworkRequest;
 import android.net.RouteInfo;
 import android.net.wifi.ScanResult;
 import android.net.wifi.WifiConfiguration;
+import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.net.wifi.WifiNetworkSpecifier;
 import android.os.Build;
@@ -75,6 +75,15 @@ public class MainActivity extends Activity implements View.OnClickListener {
     private int selectedWifi = -1;
     private String gateway;
 
+    // 已请求过系统连接框的热点 SSID（每个 SSID 只请求一次，避免反复弹窗）
+    private final List<String> requestedSsids = new ArrayList<>();
+    // 当前是否有一个进行中的连接请求
+    private boolean connecting = false;
+    // 热点连接结果回调（用于取消上一次 requestNetwork）
+    private ConnectivityManager.NetworkCallback apCallback;
+    // 我们自己加进去的音箱热点配置，配网完成后要删掉，避免手机以后自动回连
+    private int apNetId = -1;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -101,7 +110,9 @@ public class MainActivity extends Activity implements View.OnClickListener {
 
         apList.setOnItemClickListener(new AdapterView.OnItemClickListener() {
             public void onItemClick(AdapterView<?> p, View v, int pos, long id) {
-                selectedAp = pos;
+                if (pos < 0 || pos >= apResults.size()) return;
+                // 手动点击 = 明确要求重试，清掉「已请求过」记录
+                requestedSsids.remove(apResults.get(pos).SSID);
                 connectAp(pos);
             }
         });
@@ -253,15 +264,23 @@ public class MainActivity extends Activity implements View.OnClickListener {
                     apAdapter.notifyDataSetChanged();
                     scanProgress.setVisibility(View.GONE);
 
-                    // 自动选中第一个疑似音箱热点
+                    // 自动选中第一个疑似音箱热点；只自动连一次，避免扫描广播反复弹系统框
                     for (int k = 0; k < apResults.size(); k++) {
-                        if (apResults.get(k).SSID.toLowerCase().contains("phicomm")) {
-                            selectedAp = k;
-                            scanStatus.setText("已找到音箱热点：" + apResults.get(k).SSID + "，正在连接…");
-                            scanStatus.setTextColor(getResources().getColor(R.color.r1_primary));
-                            connectAp(k);
+                        String ssid = apResults.get(k).SSID;
+                        if (!ssid.toLowerCase().contains("phicomm")) continue;
+                        if (gateway != null && !gateway.isEmpty()) return; // 已连上就不再打扰
+                        if (connecting) return;
+                        selectedAp = k;
+                        if (requestedSsids.contains(ssid)) {
+                            scanStatus.setText("已找到音箱热点：" + ssid + "，请点列表中该热点重试连接");
+                            scanStatus.setTextColor(getResources().getColor(R.color.r1_warn));
                             return;
                         }
+                        requestedSsids.add(ssid);
+                        scanStatus.setText("已找到音箱热点：" + ssid + "，正在连接…");
+                        scanStatus.setTextColor(getResources().getColor(R.color.r1_primary));
+                        connectAp(k);
+                        return;
                     }
                     scanStatus.setText("未发现 phicomm 热点，请确认音箱已进入配网模式");
                     scanStatus.setTextColor(getResources().getColor(R.color.r1_warn));
@@ -278,51 +297,186 @@ public class MainActivity extends Activity implements View.OnClickListener {
     private void connectAp(int pos) {
         if (pos < 0 || pos >= apResults.size()) return;
         final String ssid = apResults.get(pos).SSID;
-        if (Build.VERSION.SDK_INT >= 29) {
-            WifiNetworkSpecifier spec = new WifiNetworkSpecifier.Builder().setSsid(ssid).build();
-            NetworkRequest req = new NetworkRequest.Builder()
-                    .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-                    .setNetworkSpecifier(spec)
-                    .build();
-            connectivity.requestNetwork(req, new ConnectivityManager.NetworkCallback() {
-                public void onAvailable(Network network) {
-                    connectivity.bindProcessToNetwork(network);
-                    gateway = gatewayOf(network);
-                    runOnUiThread(new Runnable() {
-                        public void run() {
-                            scanStatus.setText("已连接 " + ssid + "，可以下一步了");
-                            scanStatus.setTextColor(getResources().getColor(R.color.r1_success));
-                            scanProgress.setVisibility(View.GONE);
-                        }
-                    });
-                }
+        selectedAp = pos;
+        connecting = true;
+        gateway = null;
 
-                public void onUnavailable() {
-                    runOnUiThread(new Runnable() {
-                        public void run() {
-                            scanStatus.setText("连接失败，请在系统弹窗中确认或重试");
-                            scanStatus.setTextColor(getResources().getColor(R.color.r1_warn));
-                        }
-                    });
-                }
-            });
-            scanStatus.setText("正在连接 " + ssid + "，请在弹窗中确认…");
-            scanStatus.setTextColor(getResources().getColor(R.color.r1_primary));
-        } else {
+        // 1) 首选：targetSdk < Q 时 WifiManager.addNetwork() 仍可用且不弹任何系统框。
+        //    AOSP WifiServiceImpl#addOrUpdateNetwork 里是 isTargetSdkLessThanQOrPrivileged()
+        //    才放行，本 App targetSdk=28，所以这条路在 Android 10+ 依然有效。
+        //
+        //    注意：系统里已有同名配置时 addNetwork 会返回 -1，所以先复用已有配置，
+        //    否则用户之前配网留下的记录会让每次连接都退回弹窗路径。
+        forgetStaleConfig(ssid);
+        int netId = findExistingConfig(ssid);
+        if (netId < 0) {
             WifiConfiguration cfg = new WifiConfiguration();
             cfg.SSID = "\"" + ssid + "\"";
             cfg.allowedKeyManagement.set(WifiConfiguration.KeyMgmt.NONE);
-            int id = wifi.addNetwork(cfg);
-            wifi.disableNetwork(id);
-            wifi.enableNetwork(id, true);
-            new Handler().postDelayed(new Runnable() {
-                public void run() {
-                    gateway = intToIp(wifi.getDhcpInfo().gateway);
-                    scanStatus.setText("已连接 " + ssid + "，可以下一步了");
-                    scanStatus.setTextColor(getResources().getColor(R.color.r1_success));
-                    scanProgress.setVisibility(View.GONE);
+            cfg.priority = 100000; // 高优先级，压过手机已存的同名/邻近网络
+            try {
+                netId = wifi.addNetwork(cfg);
+            } catch (SecurityException ignored) {
+            }
+        }
+        if (netId >= 0) {
+            apNetId = netId;
+            wifi.enableNetwork(netId, true);
+            wifi.reconnect();
+            scanStatus.setText("正在连接 " + ssid + "…");
+            scanStatus.setTextColor(getResources().getColor(R.color.r1_primary));
+            scanProgress.setVisibility(View.VISIBLE);
+            pollApConnected(ssid, 0);
+            return;
+        }
+
+        // 2) 兜底：addNetwork 被拒（部分 OEM 改过策略）才走系统连接框。
+        //    这条路径每个 SSID 只走一次，绝不因扫描广播重复弹窗。
+        if (Build.VERSION.SDK_INT >= 29) {
+            requestApViaSpecifier(ssid);
+        } else {
+            connecting = false;
+            scanStatus.setText("连接失败，请在系统设置中手动连接 " + ssid);
+            scanStatus.setTextColor(getResources().getColor(R.color.r1_warn));
+            scanProgress.setVisibility(View.GONE);
+        }
+    }
+
+    /**
+     * 清掉手机里同名、且已被系统永久禁用的旧热点配置。
+     * 上次反复弹系统连接框会在系统里留下「不可上网已保存 + NETWORK_SELECTION_PERMANENTLY_DISABLED」
+     * 的死配置，不清掉的话新连接会一直命中它。只删 DISABLED 的，不动用户正常保存的网络。
+     */
+    private void forgetStaleConfig(String ssid) {
+        try {
+            List<WifiConfiguration> configured = wifi.getConfiguredNetworks();
+            if (configured == null) return;
+            String quoted = "\"" + ssid + "\"";
+            for (WifiConfiguration c : configured) {
+                if (c == null || c.SSID == null) continue;
+                if (!quoted.equals(c.SSID)) continue;
+                if (c.status == WifiConfiguration.Status.DISABLED) {
+                    wifi.removeNetwork(c.networkId);
                 }
-            }, 2000);
+            }
+        } catch (Exception ignored) {
+            // 个别机型不给读配置表，静默跳过
+        }
+    }
+
+    /** 在已保存配置里找同名的，找到就复用（避免 addNetwork 因重复返回 -1）。 */
+    private int findExistingConfig(String ssid) {
+        try {
+            List<WifiConfiguration> configured = wifi.getConfiguredNetworks();
+            if (configured == null) return -1;
+            String quoted = "\"" + ssid + "\"";
+            for (WifiConfiguration c : configured) {
+                if (c == null || c.SSID == null) continue;
+                if (quoted.equals(c.SSID) && c.status != WifiConfiguration.Status.DISABLED) {
+                    return c.networkId;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return -1;
+    }
+
+    /** 轮询确认热点是否真的连上（addNetwork 路径没有回调）。 */
+    private void pollApConnected(final String ssid, final int attempt) {
+        new Handler().postDelayed(new Runnable() {
+            public void run() {
+                if (!connecting) return;
+                String cur = currentSsid();
+                if (cur != null && cur.equals(ssid)) {
+                    onApConnected(ssid, gatewayFromDhcp());
+                    return;
+                }
+                if (attempt >= 15) { // ~7.5s 还没连上
+                    connecting = false;
+                    scanProgress.setVisibility(View.GONE);
+                    scanStatus.setText("连接 " + ssid + " 超时，请点列表中该热点重试");
+                    scanStatus.setTextColor(getResources().getColor(R.color.r1_warn));
+                    return;
+                }
+                pollApConnected(ssid, attempt + 1);
+            }
+        }, 500);
+    }
+
+    /** 兜底路径：系统连接框。只在 addNetwork 失败时调用。 */
+    private void requestApViaSpecifier(final String ssid) {
+        WifiNetworkSpecifier spec = new WifiNetworkSpecifier.Builder().setSsid(ssid).build();
+        NetworkRequest req = new NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                .setNetworkSpecifier(spec)
+                .build();
+        releaseApCallback();
+        apCallback = new ConnectivityManager.NetworkCallback() {
+            public void onAvailable(final Network network) {
+                connectivity.bindProcessToNetwork(network);
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        onApConnected(ssid, gatewayOf(network));
+                    }
+                });
+            }
+
+            public void onUnavailable() {
+                runOnUiThread(new Runnable() {
+                    public void run() {
+                        onApRequestEnded("连接失败，请到系统设置手动连接 " + ssid);
+                    }
+                });
+            }
+        };
+        connectivity.requestNetwork(req, apCallback);
+        scanStatus.setText("正在连接 " + ssid + "，请在系统弹窗中点「连接」");
+        scanStatus.setTextColor(getResources().getColor(R.color.r1_primary));
+    }
+
+    /** 一次连接请求结束但没连上：清理状态并给出提示。 */
+    private void onApRequestEnded(String message) {
+        connecting = false;
+        scanProgress.setVisibility(View.GONE);
+        scanStatus.setText(message);
+        scanStatus.setTextColor(getResources().getColor(R.color.r1_warn));
+    }
+
+    private void onApConnected(String ssid, String gw) {
+        connecting = false;
+        gateway = gw;
+        scanProgress.setVisibility(View.GONE);
+        scanStatus.setText("已连接 " + ssid + "，可以下一步了");
+        scanStatus.setTextColor(getResources().getColor(R.color.r1_success));
+    }
+
+    private void releaseApCallback() {
+        if (apCallback != null) {
+            try {
+                connectivity.unregisterNetworkCallback(apCallback);
+            } catch (Exception ignored) {
+            }
+            apCallback = null;
+        }
+    }
+
+    private String currentSsid() {
+        try {
+            WifiInfo info = wifi.getConnectionInfo();
+            if (info == null || info.getSSID() == null) return null;
+            String s = info.getSSID();
+            return s.startsWith("\"") && s.endsWith("\"") && s.length() > 1
+                    ? s.substring(1, s.length() - 1) : s;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String gatewayFromDhcp() {
+        try {
+            return intToIp(wifi.getDhcpInfo().gateway);
+        } catch (Exception e) {
+            return null;
         }
     }
 
@@ -335,7 +489,7 @@ public class MainActivity extends Activity implements View.OnClickListener {
                 if (r.getDestination().getPrefixLength() == 0) return gw.getHostAddress();
             }
         }
-        return intToIp(wifi.getDhcpInfo().gateway);
+        return gatewayFromDhcp();
     }
 
     private static String intToIp(int v) {
@@ -574,6 +728,16 @@ public class MainActivity extends Activity implements View.OnClickListener {
         if (scanReceiver != null) {
             unregisterReceiver(scanReceiver);
             scanReceiver = null;
+        }
+        releaseApCallback();
+        // 配网结束就断开音箱热点并删掉临时配置，否则手机以后会自动回连这个不能上网的热点
+        try {
+            if (apNetId >= 0) {
+                wifi.removeNetwork(apNetId);
+                apNetId = -1;
+            }
+            wifi.reconnect();
+        } catch (Exception ignored) {
         }
         super.onDestroy();
     }

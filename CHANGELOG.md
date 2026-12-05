@@ -3,6 +3,28 @@
 本项目遵循 [Semantic Versioning (SemVer)](https://semver.org/lang/zh-CN/) 语义化版本规范。
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [配网 v0.1.4] - 2026-12-05
+
+### Fixed
+- **配网时系统连接框无限重弹，用户无法操作**：`scanAp()` 的 `SCAN_RESULTS_AVAILABLE_ACTION`
+  接收器里无条件调 `connectAp()`，而它走 `WifiNetworkSpecifier.requestNetwork()` ——
+  该 API 每次调用都拉起一次系统设备选择框，扫描一刷新就再弹一次，关掉又弹、取消又弹。
+  现在加 `connecting` 闸门 + `requestedSsids` 记录，同一 SSID 只自动请求一次；手动点列表才重试。
+- **取消后弹「该应用已取消选择设备的请求」**：不再为 `requestNetwork` 加超时兜底取消，
+  系统框还开着时取消请求会立刻触发该错误框。
+- **连接热点优先走不弹窗路径**：先 `WifiManager.addNetwork()`（App `targetSdk=28`，
+  AOSP `isTargetSdkLessThanQOrPrivileged()` 仍放行，全程无系统框），被拒才回退 specifier。
+- **死配置导致连不上**：`forgetStaleConfig()` 清掉同名且 `Status.DISABLED` 的残留
+  （即上次反复失败留下的「不可上网已保存 + NETWORK_SELECTION_PERMANENTLY_DISABLED」）。
+- **重复配置**：`findExistingConfig()` 先复用已有同名配置，避免 `addNetwork` 遇重复返回 -1 而被迫回退弹窗。
+- **配完网手机粘着音箱热点**：`onDestroy` 里删掉临时配置并 `reconnect()` 回原网络。
+
+### Changed
+- 选 WiFi 页补一句中性说明：2.4G / 5G 都支持，同名双频时 5G 连不上就换 2.4G。
+  实测音箱芯片为 BCM43455（AP6255）双频 802.11ac，`nvram_ap6255.txt` 含 `aa5g=1` 与完整 5G
+  功放参数，真机扫描能扫到 5220/5180/5805 MHz 的 5G BSSID —— **不应提示「仅支持 2.4G」**。
+- 配网 App 版本 0.1.4（manifest 0.1.4 / 104）。
+
 ## [v0.7.1] - 2026-12-01
 
 ### Fixed

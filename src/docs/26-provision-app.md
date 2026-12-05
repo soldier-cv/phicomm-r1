@@ -79,7 +79,11 @@
   - 端口 `8989` 收进「高级设置」，默认自动探测/默认 8989。
   - 自动扫描 phicomm 热点并自动选中，扫描进度条与结果转圈均为金色（`progress_gold.xml` / `spinner_gold.xml`）。
 - 底层协议：扫描连接 AP → 读 `/api/wifilist` → 选 WiFi 填密码 → POST `/api/configwifi` → `/api/quit`。
-- 兼容 Android 5.1（API 22）至现代 Android：API < 29 用 `WifiManager.addNetwork/enableNetwork`，API ≥ 29 用 `WifiNetworkSpecifier`。
+- 兼容 Android 5.1（API 22）至现代 Android：连接音箱热点优先用 `WifiManager.addNetwork()`
+  （App `targetSdk=28`，AOSP `WifiServiceImpl#addOrUpdateNetwork` 的
+  `isTargetSdkLessThanQOrPrivileged()` 会放行，全程不弹系统框）；只有该调用被拒时才回退
+  `WifiNetworkSpecifier` 系统连接框。**同一 SSID 只请求一次**，绝不在扫描广播里重复触发，
+  否则系统连接框会无限重弹、用户无法操作（v0.1.4 修复）。
 - 目标 SDK 28，避免 Android 12+ 的 `BLUETOOTH_SCAN/CONNECT` 与 `exported` 约束；HTTP 明文通过 `usesCleartextTraffic` 放行。
 - 不引入任何第三方库（OkHttp/Gson 等），只用 `HttpURLConnection` + `org.json`。
 
@@ -113,3 +117,50 @@ HTML 模拟曾出现两个真机不会暴露的假象：按钮 `calc(50% - 5px)`
 - 不改设备 `/system`，不重装 L1/L2。
 - 不实现 BLE 通道（v2 再做，UUID 已记录于此）。
 - 不做常驻后台、不做 WiFi 密码保存。
+
+## 7. 系统连接框死循环（v0.1.4 修复）
+
+### 现象
+
+Android 10+ 上点「开始配网」后系统「要与 R1 配网搭配使用的设备」框反复弹出，
+关掉又弹、取消又弹，用户根本无法点完流程；取消时还会跟一个
+「出了点问题。该应用已取消选择设备的请求。」
+
+### 根因
+
+`scanAp()` 注册的 `SCAN_RESULTS_AVAILABLE_ACTION` 接收器里**无条件**调 `connectAp()`，
+而 `connectAp()` 走 `WifiNetworkSpecifier.requestNetwork()` —— 该 API 每次调用都会拉起一次
+系统设备选择框。扫描结果每次刷新（系统会周期性重扫）就再弹一次，形成死循环。
+
+反复失败的请求还会在系统里留下 `NETWORK_SELECTION_PERMANENTLY_DISABLED`
+的「不可上网已保存」死配置，之后每次连接都命中它，进一步恶化。
+
+### 修复
+
+| 问题 | 做法 |
+|---|---|
+| 反复弹窗 | 接收器里加 `connecting` 闸门 + `requestedSsids` 记录；同一 SSID 只自动请求一次 |
+| 优先不弹窗 | 先用 `WifiManager.addNetwork()`（targetSdk=28 时 AOSP 仍放行且不弹框），失败才回退 specifier |
+| 死配置 | `forgetStaleConfig()` 只删同名且 `Status.DISABLED` 的残留，不动用户正常网络 |
+| 重复配置 | `findExistingConfig()` 先复用已有同名配置（`addNetwork` 遇重复会返回 -1） |
+| 手机粘热点 | `onDestroy` 里 `removeNetwork(apNetId)` 并 `reconnect()` 回原网络 |
+
+### 关键约束（勿回退）
+
+- **不要在扫描广播里无条件连接热点**。任何自动连接都必须有「只做一次」的闸门。
+- **不要为取消 `requestNetwork` 加超时兜底**：系统设备选择框还开着时取消请求，
+  Android 会立刻弹「该应用已取消选择设备的请求」错误框，等于把 bug 换个样子还回来。
+
+### 频段支持（实测）
+
+音箱无线芯片为 **BCM43455（AP6255 模组）**，双频 802.11ac：
+
+```
+/sys/class/net/wlan0/device/uevent  → SDIO_ID=02D0:A9BF
+dmesg → Final fw_path=/system/etc/firmware/fw_bcm43455c0_ag.bin
+/system/etc/firmware/nvram_ap6255.txt → aa5g=1, pa5ga0=...（5G 功放参数齐全）
+```
+
+真机 `dumpsys wifi` 扫描结果里能扫到 5220/5180/5805 MHz 的 5G BSSID，
+说明 **2.4G 与 5G 都支持**，不应提示「仅支持 2.4G」。
+选网页只给一句中性提示：2.4G/5G 都支持，同名双频时 5G 连不上就换 2.4G 那个。
