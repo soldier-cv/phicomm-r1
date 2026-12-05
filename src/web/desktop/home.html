@@ -352,10 +352,6 @@
               <span id="footRamTotal" class="r1-mono r1-subtle">/ --</span>
               <span class="r1-mem-meter" aria-hidden="true"><span id="footRamBar" style="width:0%;"></span></span>
             </span>
-            <span class="r1-telemetry-item">
-              <span class="r1-subtle">温度</span>
-              <span id="footTemp" class="r1-mono">-- °C</span>
-            </span>
           </div>
           <span class="r1-telemetry-item">
             <span class="material-symbols-outlined r1-primary-text" style="font-size:15px;" aria-hidden="true">&#xE425;</span>
@@ -559,7 +555,6 @@
         document.getElementById('footRamTotal').textContent = '/ ' + (st.memTotalMb || '--') + 'M';
         var memPct = (st.memTotalMb > 0 && st.memUsedMb > 0) ? Math.min(100, Math.round((st.memUsedMb / st.memTotalMb) * 100)) : 0;
         document.getElementById('footRamBar').style.width = memPct + '%';
-        document.getElementById('footTemp').textContent = st.socTemp !== '--' ? (st.socTemp + ' °C') : '-- °C';
         document.getElementById('footCnTime').textContent = R1.nowTimeStr();
       });
 

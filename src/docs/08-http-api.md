@@ -91,7 +91,7 @@
 
 | 方法 | 路径 | 请求 | 响应 |
 |---|---|---|---|
-| GET | `/status` | — | `{ok,online,version,hardware,deviceModel,androidRelease,ip,serverTime,timezone,btSupported,btEnabled,btName,receivers,btDiscoverable,uptimeMs,memFreeKb,memTotalKb,socTempC,pid,tts,ttsConfigured,autoSpeak,l1,l1Version,port,authRequired,model,echoMode,volume,volumeMax,volumePct}` |
+| GET | `/status` | — | `{ok,online,version,hardware,deviceModel,androidRelease,ip,serverTime,timezone,btSupported,btEnabled,btName,receivers,btDiscoverable,uptimeMs,memFreeKb,memTotalKb,pid,tts,ttsConfigured,autoSpeak,l1,l1Version,port,authRequired,model,echoMode,volume,volumeMax,volumePct}` |
 | GET / DELETE | `/history` | DELETE 清空 | `{ok,history:[…最近 50 条]}` |
 | POST | `/chat` | `{text,source?}` | `{ok,reply,costMs,model,engine,echoMode,time}`；`engine=local\|echo\|llm`，`model` 本地命中显示 **本地意图**、echo 显示「回显模式」、否则配置模型名；`source` 缺省「Web 控制台」且 ≤ 40 字 |
 | GET | `/config` | — | `Config.toJson(false)`，见「配置字段」 |

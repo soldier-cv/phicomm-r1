@@ -2024,7 +2024,6 @@ public class HttpServer {
         o.put("uptimeMs", SystemClock.elapsedRealtime());
         o.put("memFreeKb", mem[0]);
         o.put("memTotalKb", mem[1]);
-        o.put("socTempC", socTempC());
         o.put("pid", Process.myPid());
         o.put("tts", speech == null ? "unconfigured" : speech.status());
         o.put("ttsConfigured", speech != null && speech.isConfigured());
@@ -2346,26 +2345,6 @@ public class HttpServer {
             }
         }
         return new long[]{free, total};
-    }
-
-    /** 读取 SoC 核心温度 (/sys/class/thermal/thermal_zone0/temp)。 */
-    private static double socTempC() {
-        BufferedReader r = null;
-        try {
-            r = new BufferedReader(new FileReader("/sys/class/thermal/thermal_zone0/temp"));
-            String s = r.readLine();
-            if (s != null) {
-                double v = Double.parseDouble(s.trim());
-                if (v > 1000) v = v / 1000.0;
-                return Math.round(v * 10.0) / 10.0;
-            }
-        } catch (Throwable ignored) { }
-        finally {
-            if (r != null) {
-                try { r.close(); } catch (Throwable ignored) { }
-            }
-        }
-        return -1;
     }
 
     /** 读取 APK assets 内的静态资源；小文件做进程内缓存，减少反复读 zip 的 IO。 */

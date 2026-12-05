@@ -35,7 +35,7 @@ Cookie，之后页面内的 API 请求自动带鉴权。
 | GET | `/` | 按 UA 跳转 `/desktop/home.html` 或 `/mobile/home.html` |
 | GET | `/desktop/*.html`、`/mobile/*.html` | 8 个控制台页面 |
 | GET | `/assets/*` | 字体 / 样式 / 前端引擎 |
-| GET | `/api/v1/status` | 在线、运行时长、内存、温度、蓝牙、音量、TTS 状态 |
+| GET | `/api/v1/status` | 在线、运行时长、内存、蓝牙、音量、TTS 状态 |
 | GET / DELETE | `/api/v1/history` | 读取 / 清空最近 50 条对话 |
 | POST | `/api/v1/chat` | `{"text":"..."}` → `{"reply":"...","costMs":n}`，单条 ≤500 字 |
 | GET / POST | `/api/v1/config` | 读 / 写配置（Key 只回 `hasKey`，不回明文） |

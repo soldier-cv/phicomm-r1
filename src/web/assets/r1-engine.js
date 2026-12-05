@@ -79,7 +79,6 @@
     uptimeSec: 0,
     memUsedMb: 0,
     memTotalMb: 0,
-    socTemp: '--',
     version: '--',
     hardware: '--',
     androidRelease: '--',
@@ -494,7 +493,6 @@
     if (st.memFreeKb >= 0 && state.memTotalMb > 0) {
       state.memUsedMb = Math.max(1, state.memTotalMb - Math.round(st.memFreeKb / 1024));
     }
-    state.socTemp = (typeof st.socTempC === 'number' && st.socTempC > 0) ? st.socTempC.toFixed(1) : '--';
     if (st.version) state.version = st.version;
     if (st.hardware) state.hardware = st.hardware;
     if (st.androidRelease) state.androidRelease = st.androidRelease;
