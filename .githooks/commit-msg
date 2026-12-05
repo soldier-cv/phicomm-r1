@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
+# 提交说明检查：Conventional Commits + 中文描述。
+# 注意：Windows 上 `python3` 常被应用商店的占位存根占用，`command -v` 能命中但执行会失败，
+# 所以要真正跑一次 `--version` 确认可用，再决定用哪个解释器。
 ROOT="$(git rev-parse --show-toplevel)"
-for py in python3 python; do
-  if command -v "$py" >/dev/null 2>&1; then
+for py in python3 python py; do
+  if command -v "$py" >/dev/null 2>&1 && "$py" --version >/dev/null 2>&1; then
     exec "$py" "$ROOT/scripts/check-commit-msg.py" "$1"
   fi
 done
-echo "[警告] 未找到 python3/python，已跳过提交说明检查" >&2
+echo "[提示] 未找到可用的 python3/python，跳过提交说明检查" >&2
+exit 0
