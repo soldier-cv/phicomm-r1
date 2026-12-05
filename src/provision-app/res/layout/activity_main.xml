@@ -63,6 +63,14 @@
                     android:layout_width="match_parent"
                     android:layout_marginTop="10dp"
                     android:text="高级设置" />
+
+                <Button
+                    android:id="@+id/btnUpgrade"
+                    style="@style/R1Btn.Primary"
+                    android:layout_width="match_parent"
+                    android:layout_marginTop="10dp"
+                    android:text="发现新版，立即升级"
+                    android:visibility="gone" />
             </LinearLayout>
         </ScrollView>
 
@@ -356,7 +364,7 @@
                     style="@style/R1Btn.Tonal"
                     android:layout_width="match_parent"
                     android:layout_marginTop="10dp"
-                    android:text="检查更新" />
+                    android:text="检查并升级" />
 
                 <Button
                     android:id="@+id/btnSettingsBack"

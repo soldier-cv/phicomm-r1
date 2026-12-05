@@ -65,10 +65,12 @@ public class MainActivity extends Activity implements View.OnClickListener {
     private EditText edtPort;
     private EditText edtPassword;
     private TextView scanStatus, resultTitle, resultDetail, tvVersion;
+    private Button btnUpgrade;
     private ProgressBar scanProgress, resultProgress;
 
     // 待安装的更新（设置页下载完成后保持）
     private File pendingApk;
+    private boolean updateBusy;
 
     private BroadcastReceiver scanReceiver;
     private int selectedAp = -1;
@@ -130,11 +132,12 @@ public class MainActivity extends Activity implements View.OnClickListener {
         int[] ids = {
                 R.id.btnStart, R.id.btnSettings, R.id.btnGuideNext, R.id.btnGuideBack,
                 R.id.btnScanRetry, R.id.btnScanNext, R.id.btnConfig, R.id.btnWifiBack,
-                R.id.btnResultDone, R.id.btnSettingsBack, R.id.btnCheckUpdate
+                R.id.btnResultDone, R.id.btnSettingsBack, R.id.btnCheckUpdate, R.id.btnUpgrade
         };
         for (int id : ids) findViewById(id).setOnClickListener(this);
 
         tvVersion = (TextView) findViewById(R.id.tvVersion);
+        btnUpgrade = (Button) findViewById(R.id.btnUpgrade);
         tvVersion.setText("版本 " + Updater.currentVersion(this));
 
         requestPermissions();
@@ -214,6 +217,9 @@ public class MainActivity extends Activity implements View.OnClickListener {
                 show(S_WELCOME);
                 break;
             case R.id.btnCheckUpdate:
+                checkUpdateManual();
+                break;
+            case R.id.btnUpgrade:
                 checkUpdateManual();
                 break;
             default:
@@ -650,8 +656,7 @@ public class MainActivity extends Activity implements View.OnClickListener {
                 if (!info.available) return; // 静默：无更新/失败都不打扰
                 runOnUiThread(new Runnable() {
                     public void run() {
-                        tvVersion.setText("版本 " + info.currentVersion + "（发现新版 v" + info.latestVersion + "）");
-                        tvVersion.setTextColor(getResources().getColor(R.color.r1_primary));
+                        showUpgradeEntry(info.latestVersion);
                     }
                 });
             }
@@ -659,6 +664,8 @@ public class MainActivity extends Activity implements View.OnClickListener {
     }
 
     private void checkUpdateManual() {
+        if (updateBusy) return;
+        updateBusy = true;
         tvVersion.setText("正在检查更新…");
         tvVersion.setTextColor(getResources().getColor(R.color.r1_fg_muted));
         Updater.check(this, new Updater.Callback() {
@@ -666,12 +673,14 @@ public class MainActivity extends Activity implements View.OnClickListener {
                 runOnUiThread(new Runnable() {
                     public void run() {
                         if (info.error != null) {
+                            updateBusy = false;
                             tvVersion.setText("检查失败：" + info.error);
                             tvVersion.setTextColor(getResources().getColor(R.color.r1_warn));
                             return;
                         }
                         if (!info.available) {
                             // 已是最新：昨天下载的旧包不再复用
+                            updateBusy = false;
                             pendingApk = null;
                             tvVersion.setText("已是最新版本 v" + info.currentVersion);
                             tvVersion.setTextColor(getResources().getColor(R.color.r1_success));
@@ -680,7 +689,7 @@ public class MainActivity extends Activity implements View.OnClickListener {
                         // 只有「版本号对得上 + 校验通过」的本地包才直接安装。
                         // 否则（比如昨天下的旧版本、或文件被截断）一律重新下载。
                         if (Updater.verifyDownloaded(MainActivity.this, pendingApk, info)) {
-                            Updater.install(MainActivity.this, pendingApk);
+                            installDownloaded(pendingApk, info.latestVersion);
                             return;
                         }
                         pendingApk = null;
@@ -701,19 +710,20 @@ public class MainActivity extends Activity implements View.OnClickListener {
                     runOnUiThread(new Runnable() {
                         public void run() {
                             if (!Updater.verifyDownloaded(MainActivity.this, apk, info)) {
+                                updateBusy = false;
                                 pendingApk = null;
                                 tvVersion.setText("下载的文件未通过校验，请稍后重试");
                                 tvVersion.setTextColor(getResources().getColor(R.color.r1_warn));
                                 return;
                             }
                             pendingApk = apk;
-                            tvVersion.setText("已下载 v" + info.latestVersion + "，点击「检查更新」安装");
-                            tvVersion.setTextColor(getResources().getColor(R.color.r1_success));
+                            installDownloaded(apk, info.latestVersion);
                         }
                     });
                 } catch (final Exception e) {
                     runOnUiThread(new Runnable() {
                         public void run() {
+                            updateBusy = false;
                             tvVersion.setText("下载失败：" + e.getMessage());
                             tvVersion.setTextColor(getResources().getColor(R.color.r1_warn));
                         }
@@ -721,6 +731,28 @@ public class MainActivity extends Activity implements View.OnClickListener {
                 }
             }
         }).start();
+    }
+
+    private void showUpgradeEntry(String version) {
+        tvVersion.setText("版本 " + Updater.currentVersion(this) + "（发现新版 v" + version + "）");
+        tvVersion.setTextColor(getResources().getColor(R.color.r1_primary));
+        if (btnUpgrade != null) {
+            btnUpgrade.setText("发现新版 v" + version + "，立即升级");
+            btnUpgrade.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void installDownloaded(File apk, String version) {
+        try {
+            updateBusy = false;
+            tvVersion.setText("正在打开 v" + version + " 安装器…");
+            tvVersion.setTextColor(getResources().getColor(R.color.r1_primary));
+            Updater.install(MainActivity.this, apk);
+        } catch (final Exception e) {
+            updateBusy = false;
+            tvVersion.setText("无法打开安装器：" + e.getMessage());
+            tvVersion.setTextColor(getResources().getColor(R.color.r1_warn));
+        }
     }
 
     @Override
