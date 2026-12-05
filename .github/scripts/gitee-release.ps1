@@ -13,10 +13,10 @@
 # 用法：
 #   $env:GITEE_TOKEN = '...'
 #   pwsh -File .github/scripts/gitee-release.ps1 -Owner huaxudong -Repo phicomm-r1 `
-#     -Tag provision-v0.4.0 -TagPrefixes provision- `
-#     -ReleaseName "R1 配网助手 provision-v0.4.0" -Body "v0.4.0" `
+#     -Tag provision-v0.0.0-test -TagPrefixes provision- `
+#     -ReleaseName "R1 配网助手 provision-v0.0.0-test" -Body "v0.0.0-test" `
 #     -ManifestPath publish/latest-gitee.json -ManifestName latest.json `
-#     -Assets publish/r1provision-v0.4.0.apk
+#     -Assets publish/r1provision-v0.0.0-test.apk
 #
 #   -DryRun 只打印计划，不写 Gitee。
 
@@ -43,6 +43,10 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $script:token = $env:GITEE_TOKEN
+# 本地回归测试（mock curl）时给所有日志加 [MOCK] 前缀，避免假版本号混进发版日志被误判串版。
+# 判定依据：测试脚本必然设置 GITEE_CURL_EXE 指向 mock curl；生产 CI 不设这个变量。
+$script:logPrefix = if ($env:GITEE_CURL_EXE) { '[MOCK] ' } else { '' }
+function Log([string] $msg) { Write-Host "$script:logPrefix$msg" }
 if ([string]::IsNullOrWhiteSpace($script:token)) {
     Write-Host '::warning::未配置 GITEE_TOKEN，跳过 Gitee 镜像'
     exit 0
@@ -60,7 +64,7 @@ $script:curl = if ($env:GITEE_CURL_EXE) {
 }
 
 function Write-Step([string] $text) {
-    Write-Host "==> $text" -ForegroundColor Cyan
+    Write-Host "$script:logPrefix==> $text" -ForegroundColor Cyan
 }
 
 function ApiUrl([string] $path) {
@@ -127,7 +131,7 @@ function Get-ReleaseByTag([string] $tag) {
 
 function Ensure-Release {
     if ($DryRun) {
-        Write-Host "  [DryRun] 将创建/复用发行版 $Tag"
+        Log "  [DryRun] 将创建/复用发行版 $Tag"
         return [pscustomobject]@{ id = 0; tag_name = $Tag }
     }
     $resp = Invoke-Api POST '/releases' -Form @(
@@ -140,12 +144,12 @@ function Ensure-Release {
     )
     $created = if ($resp.Code -ge 200 -and $resp.Code -lt 300) { ConvertFrom-JsonSafe $resp.Body } else { $null }
     if ($created -and $created.id) {
-        Write-Host "  已创建发行版 $Tag (id=$($created.id))"
+        Log "  已创建发行版 $Tag (id=$($created.id))"
         return $created
     }
     $existing = Get-ReleaseByTag $Tag
     if ($existing -and $existing.id) {
-        Write-Host "  复用已有发行版 $Tag (id=$($existing.id))"
+        Log "  复用已有发行版 $Tag (id=$($existing.id))"
         return $existing
     }
     throw "创建/查找 Gitee 发行版 $Tag 失败：HTTP $($resp.Code) $($resp.Body.Trim())"
@@ -160,20 +164,20 @@ function Test-SourceArchive([string] $name) {
 
 function Remove-Attachment([long] $releaseId, [long] $assetId, [string] $name) {
     if ($DryRun) {
-        Write-Host "  [DryRun] 将删除旧附件 $name (release=$releaseId, asset=$assetId)"
+        Log "  [DryRun] 将删除旧附件 $name (release=$releaseId, asset=$assetId)"
         return
     }
     $resp = Invoke-Api DELETE "/releases/$releaseId/attach_files/$assetId" -MaxTime 60
     if ($resp.Code -lt 200 -or $resp.Code -ge 300) {
         throw "删除附件 $name 失败 HTTP $($resp.Code)：$($resp.Body.Trim())"
     }
-    Write-Host "  已删除旧附件 $name (release=$releaseId)"
+    Log "  已删除旧附件 $name (release=$releaseId)"
 }
 
 function Send-Attachment([long] $releaseId, [string] $path, [string] $uploadName) {
     $full = (Resolve-Path $path).Path.Replace('\', '/')
     if ($DryRun) {
-        Write-Host "  [DryRun] 将上传 $uploadName（$([math]::Round((Get-Item $path).Length / 1KB, 1)) KB）"
+        Log "  [DryRun] 将上传 $uploadName（$([math]::Round((Get-Item $path).Length / 1KB, 1)) KB）"
         return
     }
     $resp = Invoke-Api POST "/releases/$releaseId/attach_files" -MaxTime 900 -Form @(
@@ -187,7 +191,7 @@ function Send-Attachment([long] $releaseId, [string] $path, [string] $uploadName
     if (-not $asset -or -not $asset.browser_download_url) {
         throw "上传 $uploadName 后没有拿到下载地址：$($resp.Body.Trim())"
     }
-    Write-Host "  已上传 $uploadName -> $($asset.browser_download_url)"
+    Log "  已上传 $uploadName -> $($asset.browser_download_url)"
 }
 
 # ---------- 1. 当前发行版 ----------
@@ -255,7 +259,7 @@ foreach ($r in $ordered) {
     foreach ($a in $releaseAssets) {
         $name = [string]$a.name
         if (Test-SourceArchive $name) {
-            Write-Host "  保留源码包 $name"
+            Log "  保留源码包 $name"
             continue
         }
         try {
@@ -266,7 +270,7 @@ foreach ($r in $ordered) {
         }
     }
 }
-Write-Host "  本轮清理附件数：$pruned（保留 release: $($keep -join ', ')）"
+Log "  本轮清理附件数：$pruned（保留 release: $($keep -join ', ')）"
 
 # ---------- 3. 收集待上传文件 ----------
 
@@ -304,7 +308,7 @@ foreach ($u in $orderedUploads) {
         $script:failures.Add("上传 $($u.Name) 失败：$($_.Exception.Message)")
     }
 }
-Write-Host "  上传成功 $uploaded / $($uploads.Count)"
+Log "  上传成功 $uploaded / $($uploads.Count)"
 
 # ---------- 5. 复核附件与配额 ----------
 
@@ -341,7 +345,7 @@ if (-not $DryRun) {
         foreach ($a in $releaseAssets) { $totalBytes += [int64]$a.size }
     }
     $totalMB = [math]::Round($totalBytes / 1MB, 1)
-    Write-Host "  Gitee 附件总容量：$totalMB MB（上限 $MaxTotalMB MB）"
+    Log "  Gitee 附件总容量：$totalMB MB（上限 $MaxTotalMB MB）"
     if ($totalBytes -gt [int64]$MaxTotalMB * 1MB) {
         $script:failures.Add("Gitee 附件总容量 $totalMB MB 超过 $MaxTotalMB MB，请减少保留版本或清理旧附件")
     } elseif ($totalBytes -gt [int64]$MaxTotalMB * 0.9 * 1MB) {

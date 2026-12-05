@@ -12,8 +12,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: sync-gitee
-  cancel-in-progress: true
+  # 与 l2-release / provision-release 共用同一个全局组，串行化对 Gitee 的写入。
+  # 三条 workflow 都 force push 同一个 refs/heads/main，组名不同就会并发推，
+  # Gitee 端报 incorrect old value provided 或 curl 55 Send failure。
+  # cancel-in-progress 必须 false：sync 的 main push 若在发版中途取消会留下半同步状态。
+  group: gitee-mirror-${{ github.repository }}
+  cancel-in-progress: false
 
 jobs:
   sync:
@@ -38,5 +42,28 @@ jobs:
           git remote add gitee "https://${owner}:${GITEE_TOKEN}@gitee.com/${owner}/${repo}.git"
           tree="$(git rev-parse HEAD^{tree})"
           mirror="$(git -c user.name=ci -c user.email=ci@local commit-tree "$tree" -m "mirror $(git rev-parse --short HEAD)")"
-          git push gitee "${mirror}:refs/heads/main" --force
+
+          # 跨境 push 到 Gitee 偶发断连（curl 55 / RPC failed）或被并发写拒绝
+          # （incorrect old value provided）。先 fetch 远端当前基线，再退避重试 3 次。
+          # 已有全局 concurrency 组串行化，这里重试只是为了兜住链路抖动。
+          ok=0
+          for attempt in 1 2 3; do
+            if git fetch gitee main 2>/dev/null; then
+              :
+            else
+              echo "::warning::fetch Gitee main 失败（第 ${attempt} 次），继续尝试 push"
+            fi
+            if git push gitee "${mirror}:refs/heads/main" --force; then
+              ok=1
+              break
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep $((attempt * 10))
+              echo "::warning::Gitee push 失败，${attempt}/3 次重试"
+            fi
+          done
+          if [ "$ok" -ne 1 ]; then
+            echo "::error::Gitee main 推送 3 次均失败"
+            exit 1
+          fi
           echo "Gitee main 已同步到 ${mirror}"

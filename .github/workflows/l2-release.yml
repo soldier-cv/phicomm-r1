@@ -15,7 +15,10 @@ permissions:
   contents: write
 
 concurrency:
-  group: l2-release-${{ github.ref }}
+  # 与 sync-gitee / 另一条 release 共用全局组，串行化 Gitee 写入。
+  # 三条 workflow 都 force push refs/heads/main，组名不同会并发推导致
+  # incorrect old value provided / curl 55 Send failure。
+  group: gitee-mirror-${{ github.repository }}
   cancel-in-progress: false
 
 jobs:
@@ -236,10 +239,22 @@ jobs:
 
           $mirror = git -c user.name=ci -c user.email=ci@local commit-tree $tree -m "mirror $tag"
           if (-not $mirror) { throw "构造 Gitee 镜像 commit 失败" }
-          git push gitee "${mirror}:refs/heads/main" --force 2>&1 | ForEach-Object { Write-Host "  git: $_" }
-          if ($LASTEXITCODE -ne 0) { throw "推送 main 到 Gitee 失败" }
-          git push gitee "${mirror}:refs/tags/$tag" --force 2>&1 | ForEach-Object { Write-Host "  git: $_" }
-          if ($LASTEXITCODE -ne 0) { throw "推送 tag 到 Gitee 失败" }
+          # fetch 远端基线 + 退避重试 3 次，兜住跨境链路抖动与并发写拒绝。
+          $pushed = $false
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            git fetch gitee main 2>$null
+            git push gitee "${mirror}:refs/heads/main" --force 2>&1 | ForEach-Object { Write-Host "  git: $_" }
+            if ($LASTEXITCODE -eq 0) { $pushed = $true; break }
+            if ($attempt -lt 3) { Start-Sleep -Seconds ($attempt * 10); Write-Host "::warning::Gitee main push 第 $attempt 次失败，重试" }
+          }
+          if (-not $pushed) { throw "推送 main 到 Gitee 失败（3 次）" }
+          $tagPushed = $false
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            git push gitee "${mirror}:refs/tags/$tag" --force 2>&1 | ForEach-Object { Write-Host "  git: $_" }
+            if ($LASTEXITCODE -eq 0) { $tagPushed = $true; break }
+            if ($attempt -lt 3) { Start-Sleep -Seconds ($attempt * 10); Write-Host "::warning::Gitee tag push 第 $attempt 次失败，重试" }
+          }
+          if (-not $tagPushed) { throw "推送 tag 到 Gitee 失败（3 次）" }
 
           & (Join-Path $PWD '.github/scripts/gitee-release.ps1') `
             -Owner $owner -Repo $repo -Tag $tag -TagPrefixes 'l2-' `
