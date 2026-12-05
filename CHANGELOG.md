@@ -3,6 +3,23 @@
 本项目遵循 [Semantic Versioning (SemVer)](https://semver.org/lang/zh-CN/) 语义化版本规范。
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [配网 v0.1.5] - 2026-12-05
+
+### Fixed
+- **Gitee 镜像同步失败导致发版流水线变红**：`actions/checkout` 默认不 fetch tags，
+  tag 触发时 `github.sha` 是「tag 对象」的 SHA 而非 commit SHA，`git rev-parse "$SHA^{tree}"`
+  取不到 tree，于是构造出错误的镜像 commit、推 tag 到 Gitee 时冲突失败。
+  两个发版 workflow 的 Checkout 都补上 `fetch-tags: true`，并统一改用
+  `${tag}^{commit}` 解析后再取 tree，取不到时显式报错而不是带着空值继续。
+- **Release 说明串版**：说明回退逻辑用的是 `git log -1`（最后一次提交），
+  0.1.4 因此把「提交钩子修复」当成了发版说明。改为取 tag 指向的提交
+  `git log -1 "${tag}^{commit}"`。
+- L2 发版 workflow 有同样两处问题，一并修复。
+
+### Changed
+- 配网 App 版本 0.1.5（manifest 0.1.5 / 105）。APK 内容与 0.1.4 一致，
+  本版只用于修正 0.1.4 的发版说明并补齐 Gitee 镜像。
+
 ## [配网 v0.1.4] - 2026-12-05
 
 ### Fixed
