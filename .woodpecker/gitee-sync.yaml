@@ -1,0 +1,116 @@
+# GitHub Release → Gitee Release 附件镜像同步（phicomm-r1）
+#
+# 为什么在 Woodpecker 跑而不在 GitHub Actions 跑：
+#   GitHub 托管 runner 在境外，往 Gitee 上传实测只有 ~15KB/s（APK 要跑 30-45 分钟，
+#   还常中途断开；实测一次 12.9 分钟）。本机到 Gitee 上行 1.4MB/s，快约 100 倍。
+#   所以把"上传"搬到本机，GitHub Actions 只负责构建和建 Release。
+#
+# 与其他项目模板的差异（r1 专属）：
+#   - r1 有两种 tag 前缀：l2-v*（音箱端）/ provision-v*（配网端）
+#   - 无 Release 的 tag（如 v0.5.x）：先用 gh 判有无 Release，没有就跳过，
+#     避免脚本白等 5 分钟（脚本内置早退但每收录一条都要等）
+#   - 通用脚本已支持 latest*.json 通配改写，l2 的 latest-l2.json 也会改成 Gitee URL
+#   - 代码树/tag 镜像：脚本建 Release 时会补推 tag；main 分支镜像见下方 mirror-main 步骤
+#
+# 触发：tag（与 GitHub Actions 发版同源）+ 页面手动补跑。
+# ⚠️ 不用 release 事件：Woodpecker v3.21 的 GitHub hook 是 form 编码，
+#    release 事件实测 400 failure to parse token from hook，纯静默零 pipeline。
+#
+# ⚠️ 手动触发用页面变量 tag / deploy_tag 指定版本；不填则同步最新 Release。
+
+when:
+  # r1 的 tag 前缀有两种，用通配覆盖；脚本侧会跳过无 Release 的 tag
+  - event: tag
+    ref: refs/tags/*
+  - event: manual
+
+steps:
+  - name: sync-to-gitee
+    image: alpine:3.20
+    volumes:
+      # 脚本与凭据从宿主只读挂入：token 不写进仓库，也不进 CI secret
+      - /home/xl/.hermes/scripts:/host-scripts:ro
+      - /home/xl/.hermes/.secrets/gitee.env:/host-secrets/gitee.env:ro
+      - /home/xl/.hermes/.secrets/gh/token:/host-secrets/gh-token:ro
+      # 状态目录与下载目录落宿主：重跑可续，不占容器空间
+      - /var/lib/gitee-sync:/var/lib/gitee-sync
+      - /var/tmp/gitee-sync:/var/tmp/gitee-sync
+    environment:
+      GITEE_ENV_FILE: /host-secrets/gitee.env
+      GH_TOKEN_FILE: /host-secrets/gh-token
+      # 等 GitHub Actions 构建完再拉附件。r1 构建约 10 分钟，留 1 小时余量。
+      GITEE_WAIT_ASSETS_SECONDS: "3600"
+      # 走宿主代理：容器内直连 GitHub API 常超时
+      HTTPS_PROXY: http://172.17.0.1:7897
+      HTTP_PROXY: http://172.17.0.1:7897
+      NO_PROXY: localhost,127.0.0.1,172.17.0.1,gitee.com,foruda.gitee.com
+    commands:
+      # dl-cdn.alpinelinux.org 在本机常不可达，换阿里云源
+      - sed -i 's|dl-cdn.alpinelinux.org|mirrors.aliyun.com|g' /etc/apk/repositories
+      - apk add --no-cache bash curl jq git github-cli
+      - export GH_TOKEN="$$(tr -d '\r\n' < /host-secrets/gh-token)"
+      # tag 事件：CI_COMMIT_TAG；manual：页面变量 tag/deploy_tag（大小写都认）
+      - >-
+        TAG="$${CI_COMMIT_TAG:-}"
+      - >-
+        if [ -z "$${TAG}" ]; then TAG="$${tag:-}"; fi
+      - >-
+        if [ -z "$${TAG}" ]; then TAG="$${deploy_tag:-}"; fi
+      - >-
+        if [ -z "$${TAG}" ]; then TAG="$${DEPLOY_TAG:-}"; fi
+      - >-
+        echo "事件=$${CI_PIPELINE_EVENT:-?} 仓库=$${CI_REPO} tag=$${TAG:-<空，用最新 Release>}"
+      # r1 存在无 Release 的 tag（v0.5.x 之类），先判有无再调脚本，避免白等
+      - >-
+        if [ -n "$${TAG}" ] && ! gh release view "$${TAG}" --repo "$${CI_REPO}" >/dev/null 2>&1; then
+          echo "tag $${TAG} 在 GitHub 无对应 Release，跳过同步（不是故障）";
+          exit 0;
+        fi
+      - >-
+        bash /host-scripts/gitee_release_sync.sh
+        --repo "$${CI_REPO}"
+        --gitee-repo "$${CI_REPO_NAME}"
+        $${TAG:+--tag "$$TAG"}
+
+  # main 分支代码树镜像：轻量单 commit（与旧 GA 的 commit-tree 方案一致），
+  # 让 Gitee 仓库的 README/文档不冻结。放在附件同步之后，失败不阻断附件发布。
+  - name: mirror-main
+    image: alpine:3.20
+    volumes:
+      - /home/xl/.hermes/.secrets/gitee.env:/host-secrets/gitee.env:ro
+      - /home/xl/.hermes/.secrets/gh/token:/host-secrets/gh-token:ro
+      - /var/lib/gitee-sync:/var/lib/gitee-sync
+    environment:
+      GITEE_ENV_FILE: /host-secrets/gitee.env
+      HTTPS_PROXY: http://172.17.0.1:7897
+      HTTP_PROXY: http://172.17.0.1:7897
+      NO_PROXY: localhost,127.0.0.1,172.17.0.1,gitee.com,foruda.gitee.com
+    commands:
+      - sed -i 's|dl-cdn.alpinelinux.org|mirrors.aliyun.com|g' /etc/apk/repositories
+      - apk add --no-cache bash curl jq git
+      - >-
+        set -a; . /host-secrets/gitee.env; set +a;
+        OWNER="$${GITEE_OWNER:-huaxudong}";
+        REPO="$${CI_REPO_NAME}";
+        TOKEN="$${GITEE_TOKEN}";
+        GH_REPO="$${CI_REPO}";
+        [ -n "$${TOKEN}" ] || { echo "GITEE_TOKEN 未配置，跳过 main 镜像"; exit 0; }
+      - >-
+        # 同仓库 flock：与 sync-to-gitee 不并发（脚本内部也有一把，这里再兜一层）
+        exec 9>/var/lib/gitee-sync/phicomm-r1-main.lock;
+        flock -w 300 9 || { echo "另一镜像进程持锁，跳过"; exit 0; }
+      - >-
+        PD=/var/tmp/gitee-sync/phicomm-r1-main;
+        mkdir -p "$$PD";
+        if [ ! -d "$$PD/.git" ]; then
+          git -C "$$PD" init -q;
+        fi;
+        git -C "$$PD" remote remove gitee 2>/dev/null || true;
+        git -C "$$PD" remote add gitee "https://$${OWNER}:$${TOKEN}@gitee.com/$${OWNER}/$${REPO}.git";
+        # 从 GitHub 浅取 main 当前树（不经代理直连 Gitee 写入）
+        git -C "$$PD" fetch -q --depth 1 "https://github.com/$${GH_REPO}.git" refs/heads/main:refs/remotes/gh/main;
+        TREE="$$(git -C "$$PD" rev-parse 'refs/remotes/gh/main^{tree}')";
+        MIRROR="$$(git -C "$$PD" -c user.name=ci -c user.email=ci@local commit-tree "$$TREE" -m "mirror main")";
+        echo "main tree=$$TREE mirror=$$MIRROR";
+        GIT_TERMINAL_PROMPT=0 git -C "$$PD" push -q gitee "$$MIRROR:refs/heads/main" --force;
+        echo "Gitee main 已镜像到 $$MIRROR"
