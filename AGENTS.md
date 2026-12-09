@@ -80,3 +80,4 @@
 - `2026-11-16`：完成 Web 控制台桌面端与移动端双布局重构，支持 UA 智能分流。
 - `2026-11-17`：对齐项目仓库标准，补齐黑金微光 favicon 与图标链，重构 AGENTS.md 规范。
 - `2026-12-01`：语音 TTS/ASR 从「单端点 + 自建/原厂二选一」改为「多份自定义配置 + 自动选择」：`VoiceProfiles` 统一解析与失败换路，旧字段迁移为列表首项并保留为镜像；设置页下拉改主题自绘（原生 select 弹层在深色主题下不可读），试听可带未保存参数并回报实际出声的配置。
+- `2026-12-05`：GitHub Actions 只负责构建并发布 GitHub Release；Woodpecker `.woodpecker/gitee-sync.yaml` 等待 `provision-v*` / `l2-v*` 对应附件后，在国内机器同步 Gitee Release 与 main 代码树，避免 GitHub runner 跨境上传 APK。

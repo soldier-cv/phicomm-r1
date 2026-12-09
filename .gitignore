@@ -29,6 +29,7 @@ artifacts/*.jar
 artifacts/*.dex
 artifacts/apktool-out/
 artifacts/jadx-out/
+artifacts/nc/
 
 # Android 编译中间产物与私有密钥（源码已收进 src/）
 src/l2-app/build/

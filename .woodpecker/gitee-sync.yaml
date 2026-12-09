@@ -26,13 +26,12 @@ when:
 
 steps:
   - name: sync-to-gitee
-    image: alpine:3.20
+    image: mcr.microsoft.com/powershell:7.4-alpine-3.20
     volumes:
       # 脚本与凭据从宿主只读挂入：token 不写进仓库，也不进 CI secret
       - /home/xl/.hermes/scripts:/host-scripts:ro
       - /home/xl/.hermes/.secrets/gitee.env:/host-secrets/gitee.env:ro
       - /home/xl/.hermes/.secrets/gh/token:/host-secrets/gh-token:ro
-      # 状态目录与下载目录落宿主：重跑可续，不占容器空间
       - /var/lib/gitee-sync:/var/lib/gitee-sync
       - /var/tmp/gitee-sync:/var/tmp/gitee-sync
     environment:
@@ -67,10 +66,7 @@ steps:
           exit 0;
         fi
       - >-
-        bash /host-scripts/gitee_release_sync.sh
-        --repo "$${CI_REPO}"
-        --gitee-repo "$${CI_REPO_NAME}"
-        $${TAG:+--tag "$$TAG"}
+        pwsh -NoProfile -File .woodpecker/sync-phicomm-release.ps1
 
   # main 分支代码树镜像：轻量单 commit（与旧 GA 的 commit-tree 方案一致），
   # 让 Gitee 仓库的 README/文档不冻结。放在附件同步之后，失败不阻断附件发布。
