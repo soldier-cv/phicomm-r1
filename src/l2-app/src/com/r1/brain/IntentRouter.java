@@ -368,8 +368,10 @@ public final class IntentRouter {
         if (useAt) {
             int hour = Integer.parseInt(at.group(1));
             int minute = at.group(2) == null ? 0 : Integer.parseInt(at.group(2));
-            // 中文时段词是确定性规则，本地换算，不丢给模型（「晚上九点」必须=21:00 而非 09:00）
-            hour = applyPeriod(t, hour);
+            // 中文时段词是确定性规则，本地换算，不丢给模型（「晚上九点」必须=21:00 而非 09:00）。
+            // 只取时间点之前的文本判定：否则「每天7:30提醒我晚上开会」里的 label「晚上」
+            // 会把 7:30 误偏移成 19:30。at.start() 是时间 token 在归一串 n 里的起点。
+            hour = applyPeriod(n.substring(0, at.start()), hour);
             if (hour < 0 || hour > 23 || minute > 59) {
                 return "几点？说「明天七点」。";
             }
@@ -417,20 +419,23 @@ public final class IntentRouter {
      *
      * <p>规则（输入 hour 是 ALARM_AT 抓到的点数，通常 1~12）：
      * <ul>
-     *   <li>下午/晚上/傍晚/夜里/中午：1~11 加 12；12 保持（下午12点=中午12点）。</li>
-     *   <li>凌晨/夜里/上午/早上/清晨：12 点归 0（凌晨12点=0点）；其余原值。</li>
+     *   <li>下午/午后/中午/正午：1~11 加 12；12 保持（下午12点=中午12点）。</li>
+     *   <li>晚上（含晚间/夜晚/今晚/明晚）/傍晚/黄昏：1~11 加 12；12 点归 0（晚上12点=次日0点）。</li>
+     *   <li>凌晨/夜里/上午/早上/早晨/清晨：12 点归 0（凌晨12点=0点）；其余原值（夜里三点=03:00，不加 12）。</li>
      *   <li>已是 13~23 的点数（用户直接说 24 小时制）保持原值，绝不再加 12。</li>
      *   <li>无时段词：原值（「九点」按 09:00，不擅自猜晚上）。</li>
      * </ul>
      * 参考 desk-alarm 的两套实现，但不照抄——它主解析器漏了「早上12点归零」、
      * 「中午3点」两版结果冲突。这里按上面统一规则处理。
+     *
+     * @param beforeTime 时间点之前的文本（只在这里找时段词，避免 label 里的「晚上」误伤）
      */
-    private static int applyPeriod(String t, int hour) {
-        // 晚上12点 = 次日 0 点（其它时段组里 12 保持）
-        boolean night = containsAny(t, "晚上", "晚间", "夜里", "夜晚", "今晚", "傍晚");
-        boolean afternoon = containsAny(t, "下午", "午后");
-        boolean noon = containsAny(t, "中午", "正午");
-        boolean earlyMorning = containsAny(t, "凌晨", "夜里", "上午", "早上", "早晨", "清晨");
+    private static int applyPeriod(String beforeTime, int hour) {
+        // 夜里归 earlyMorning：汉语「夜里三点」=凌晨 03:00，不能加 12 变 15:00。
+        boolean night = containsAny(beforeTime, "晚上", "晚间", "夜晚", "今晚", "明晚", "傍晚", "黄昏");
+        boolean afternoon = containsAny(beforeTime, "下午", "午后");
+        boolean noon = containsAny(beforeTime, "中午", "正午");
+        boolean earlyMorning = containsAny(beforeTime, "凌晨", "夜里", "上午", "早上", "早晨", "清晨");
 
         if (hour >= 13 && hour <= 23) return hour; // 已是 24 小时制
         if (night) {
