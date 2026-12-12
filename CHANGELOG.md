@@ -6,7 +6,11 @@
 ## [Unreleased]
 
 ### Fixed
-- **模型偶发返回字符串 `"null"` 被当成正常回复播报**：`plan/hy-flash` 等网关会把「没有可说的」编码成字符串 `"null"`（4 个字符，非 Java null），原样播报后用户听到「null」，表现为「问了话却像没走模型」。现在 `Brain.callLlm()` 会拦下这类占位回复，先用较低温度重试一次；仍无效则返回口语化兜底文案并记日志，便于区分模型输出问题与配置问题。
+- **问了话却播报「null」，看起来像没走模型**：根因是推理模型（`plan/hy-flash`）会把 `max_tokens` 预算全用在 `reasoning_content` 上，正文 `content` 返回 JSON `null`；旧代码用 `optString` 把 JSON null 变成了字符串 `"null"`（4 个字符）当正文播了出去。三处修复：
+  - `requestOnce` 显式识别 `content` 的 JSON null，当作空回复走已有的「加大预算重试」逻辑；
+  - 无论思考档位都预留 `REASONING_HEADROOM`，避免思考把正文额度吃光（实测网关即使 `reasoning_effort:none` 仍产生思考 token，流式传输也改变不了共用预算池的事实，故未改流式）；
+  - 兜底拦截字符串 `"null"`/`"none"` 等占位回复，低温度重试无效则给口语化文案，绝不把「null」念出来。
+  - 推理过程（`reasoning_content`）全链路从不读取、绝不进播报，仅用 `reasoningTokens` 记诊断日志。
 
 ## [配网 v0.1.6] - 2026-12-05
 

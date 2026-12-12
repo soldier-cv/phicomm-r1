@@ -369,7 +369,11 @@ public class Brain {
         ReasoningEffort effort = ReasoningEffort.of(cfg.reasoningEffort);
         effort.apply(body);
         int budget = Math.max(32, Math.min(MAX_TOKENS_CAP, cfg.maxTokens));
-        int withHeadroom = Math.min(MAX_TOKENS_CAP, budget + (effort.mayThink() ? REASONING_HEADROOM : 0));
+        // 部分推理网关不认 reasoning_effort:none（实测 plan/hy-flash 照样输出 reasoning_content），
+        // 即使"关闭"思考也会先写一大段思考再写正文，和正文共用 max_tokens。
+        // 若这里按 budget 原样发，256 额度会被思考吃光、正文一个字都写不出（content=JSON null）。
+        // 所以无论什么档位都留思考额度；非推理模型不会产生思考 token，留着也不浪费。
+        int withHeadroom = Math.min(MAX_TOKENS_CAP, budget + REASONING_HEADROOM);
         LlmReply reply = requestOnce(cfg, body, withHeadroom);
         if (reply.isEmpty() && "length".equals(reply.finishReason) && withHeadroom < MAX_TOKENS_CAP) {
             // 留了思考额度还是被截断：顶到上限再试一次。只在失败路径多花一次请求。
@@ -380,9 +384,9 @@ public class Brain {
         if (reply.toolCalls.length() > 0) {
             return runTools(reply);
         }
-        // 少数网关/模型会把「没有可说的」直接编码成字符串 "null"（4 个字符，不是 Java null）。
-        // 之前会原样播报成「null」，用户听起来就是「问了话没反应、没走模型」。
-        // 这是模型输出不稳定，不是配置问题：先用较低温度重试一次，仍无效就给口语化兜底。
+        // 第二道防线：如果 content 真的是字符串 "null"/"none" 这类占位符（不是 JSON null，
+        // JSON null 已在 requestOnce 里被正确解析成空串并走重试），也绝不能原样播报——
+        // 用户听到「null」会以为设备没走模型。先用较低温度重试，仍无效给口语化兜底。
         if (isPlaceholderReply(reply.content)) {
             Log.w(TAG, "模型返回占位回复 \"" + reply.content + "\"，降低温度重试一次");
             body.put("temperature", 0.2);
@@ -497,7 +501,13 @@ public class Brain {
         JSONObject choice = choices.optJSONObject(0);
         JSONObject msg = choice == null ? null : choice.optJSONObject("message");
         LlmReply reply = new LlmReply();
-        reply.content = msg == null ? "" : msg.optString("content", "").trim();
+        // 推理模型把 max_tokens 全花在思考上时，正文 content 会是 JSON null（实测 workbuddy/hy4flash：
+        // finish_reason=length、reasoning_tokens 吃满预算）。这里必须显式识别 JSON null：
+        // 部分 org.json 实现会把 JSONObject.NULL 变成字符串 "null"，那样就绕过了下面
+        // 「content 为空 → 加大预算重试」的逻辑，最终把 "null" 当成回复播报出去（用户以为没走模型）。
+        Object contentVal = msg == null ? null : msg.opt("content");
+        reply.content = (contentVal == null || JSONObject.NULL.equals(contentVal))
+                ? "" : contentVal.toString().trim();
         JSONArray tcs = msg == null ? null : msg.optJSONArray("tool_calls");
         reply.toolCalls = tcs == null ? new JSONArray() : tcs;
         reply.finishReason = choice == null ? "" : choice.optString("finish_reason", "");
@@ -539,13 +549,17 @@ public class Brain {
 
     /** 一次大模型响应的解析结果。 */
     private static final class LlmReply {
-        /** 正文（已去掉首尾空白）。 */
+        /** 正文（已去掉首尾空白）。这是唯一允许进播报链路的文本。 */
         String content = "";
         /** 模型要求调用的工具；没有则为空数组。 */
         JSONArray toolCalls = new JSONArray();
         /** stop / length / content_filter …，空串表示响应里没带。 */
         String finishReason = "";
-        /** usage.completion_tokens_details.reasoning_tokens，非推理模型为 0。 */
+        /**
+         * usage.completion_tokens_details.reasoning_tokens，非推理模型为 0。
+         * 仅用于诊断日志（判断正文是否被思考吃光），绝不拼进 {@link #content} 或播报。
+         * 网关的 reasoning_content 字段同理：整条链路从不读取，推理过程绝不出声。
+         */
         int reasoningTokens;
 
         /** 既没有正文、也没有工具调用（截断重试用）。 */
