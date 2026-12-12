@@ -368,7 +368,9 @@ public final class IntentRouter {
         if (useAt) {
             int hour = Integer.parseInt(at.group(1));
             int minute = at.group(2) == null ? 0 : Integer.parseInt(at.group(2));
-            if (hour > 23 || minute > 59) {
+            // 中文时段词是确定性规则，本地换算，不丢给模型（「晚上九点」必须=21:00 而非 09:00）
+            hour = applyPeriod(t, hour);
+            if (hour < 0 || hour > 23 || minute > 59) {
                 return "几点？说「明天七点」。";
             }
             String hhmm = String.format(Locale.CHINA, "%02d:%02d", hour, minute);
@@ -407,6 +409,47 @@ public final class IntentRouter {
     private static boolean hasRecurrenceWord(String t) {
         String[] words = { "每天", "每早", "每晚", "每周", "每日", "定时", "周期", "定期", "天天" };
         for (String w : words) if (t.contains(w)) return true;
+        return false;
+    }
+
+    /**
+     * 中文时段词 → 24 小时制。这是确定性规则，本地换算，绝不丢给模型。
+     *
+     * <p>规则（输入 hour 是 ALARM_AT 抓到的点数，通常 1~12）：
+     * <ul>
+     *   <li>下午/晚上/傍晚/夜里/中午：1~11 加 12；12 保持（下午12点=中午12点）。</li>
+     *   <li>凌晨/夜里/上午/早上/清晨：12 点归 0（凌晨12点=0点）；其余原值。</li>
+     *   <li>已是 13~23 的点数（用户直接说 24 小时制）保持原值，绝不再加 12。</li>
+     *   <li>无时段词：原值（「九点」按 09:00，不擅自猜晚上）。</li>
+     * </ul>
+     * 参考 desk-alarm 的两套实现，但不照抄——它主解析器漏了「早上12点归零」、
+     * 「中午3点」两版结果冲突。这里按上面统一规则处理。
+     */
+    private static int applyPeriod(String t, int hour) {
+        // 晚上12点 = 次日 0 点（其它时段组里 12 保持）
+        boolean night = containsAny(t, "晚上", "晚间", "夜里", "夜晚", "今晚", "傍晚");
+        boolean afternoon = containsAny(t, "下午", "午后");
+        boolean noon = containsAny(t, "中午", "正午");
+        boolean earlyMorning = containsAny(t, "凌晨", "夜里", "上午", "早上", "早晨", "清晨");
+
+        if (hour >= 13 && hour <= 23) return hour; // 已是 24 小时制
+        if (night) {
+            if (hour == 12) return 0;
+            if (hour >= 1 && hour <= 11) return hour + 12;
+            return hour;
+        }
+        if (afternoon || noon) {
+            // 下午/中午：1~11 加 12；12 保持
+            if (hour >= 1 && hour <= 11) return hour + 12;
+            return hour;
+        }
+        if (earlyMorning && hour == 12) return 0; // 凌晨/上午/早上 12 点归零
+        return hour;
+    }
+
+    private static boolean containsAny(String s, String... words) {
+        if (s == null) return false;
+        for (String w : words) if (s.contains(w)) return true;
         return false;
     }
 
