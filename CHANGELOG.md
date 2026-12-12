@@ -3,6 +3,11 @@
 本项目遵循 [Semantic Versioning (SemVer)](https://semver.org/lang/zh-CN/) 语义化版本规范。
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)。
 
+## [Unreleased]
+
+### Fixed
+- **模型偶发返回字符串 `"null"` 被当成正常回复播报**：`plan/hy-flash` 等网关会把「没有可说的」编码成字符串 `"null"`（4 个字符，非 Java null），原样播报后用户听到「null」，表现为「问了话却像没走模型」。现在 `Brain.callLlm()` 会拦下这类占位回复，先用较低温度重试一次；仍无效则返回口语化兜底文案并记日志，便于区分模型输出问题与配置问题。
+
 ## [配网 v0.1.6] - 2026-12-05
 
 ### Changed

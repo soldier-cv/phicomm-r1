@@ -380,10 +380,37 @@ public class Brain {
         if (reply.toolCalls.length() > 0) {
             return runTools(reply);
         }
+        // 少数网关/模型会把「没有可说的」直接编码成字符串 "null"（4 个字符，不是 Java null）。
+        // 之前会原样播报成「null」，用户听起来就是「问了话没反应、没走模型」。
+        // 这是模型输出不稳定，不是配置问题：先用较低温度重试一次，仍无效就给口语化兜底。
+        if (isPlaceholderReply(reply.content)) {
+            Log.w(TAG, "模型返回占位回复 \"" + reply.content + "\"，降低温度重试一次");
+            body.put("temperature", 0.2);
+            LlmReply retry = requestOnce(cfg, body, withHeadroom);
+            if (retry.toolCalls.length() > 0) {
+                return runTools(retry);
+            }
+            if (!isPlaceholderReply(retry.content) && !retry.content.isEmpty()) {
+                return retry.content;
+            }
+            Log.w(TAG, "重试仍是占位回复，按未听懂兜底");
+            return "这个问题我暂时答不上来，换个说法试试。";
+        }
         if (reply.content.isEmpty()) {
             throw new IllegalStateException(emptyReplyMessage(reply, budget, withHeadroom));
         }
         return reply.content;
+    }
+
+    /**
+     * 模型偶尔把「无回复」写成字符串 "null"/"none" 这类占位符（不是 Java null）。
+     * 这类内容念出来就是「null」，用户会以为设备没走模型，必须先拦下来。
+     */
+    private static boolean isPlaceholderReply(String s) {
+        if (s == null) return true;
+        String t = s.trim().toLowerCase(Locale.ROOT);
+        return "null".equals(t) || "none".equals(t) || "undefined".equals(t)
+                || "nan".equals(t) || "nil".equals(t);
     }
 
     /**
