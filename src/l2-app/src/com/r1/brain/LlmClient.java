@@ -126,8 +126,9 @@ public final class LlmClient {
         JSONObject body = new JSONObject();
         body.put("model", model);
         mode.apply(body);
-        // 统一用配置里的输出预算上限：预算足够大，思考再长也不会让正文为空（假通过）
-        body.put("max_tokens", Config.MAX_TOKENS_LIMIT);
+        // 连通性测试只让模型回「收到」两个字，不需要 1M 预算；用所有模型都接受的小值，
+        // 免得低上限模型（如智谱 96K）回 400 被误判成「Key 失效」。思考留一点余量，避免假通过。
+        body.put("max_tokens", 512);
         body.put("temperature", 0);
         body.put("stream", false);
         JSONArray messages = new JSONArray();

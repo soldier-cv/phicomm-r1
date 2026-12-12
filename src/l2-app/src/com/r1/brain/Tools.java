@@ -81,9 +81,12 @@ public final class Tools {
         tools.put(tool("set_light", "设置音箱灯环效果。",
                 new Params().choice("mode", new String[]{"off", "loading", "wakeup", "dormant", "scan"},
                         "off=关灯，loading=呼吸灯，wakeup=唤醒色，dormant=休眠微光，scan=流光", true).build()));
-        tools.put(tool("set_alarm", "设置提醒或定时播报。",
+        tools.put(tool("set_alarm", "设置提醒或定时播报。三种用法：①每天/周期的定点提醒（给 time+daily）；"
+                        + "②某个时间的提醒（给 time）；③N 分钟后提醒（给 after_minutes）。",
                 new Params()
-                        .num("after_minutes", "多少分钟后触发（1~1440）", true)
+                        .text("time", "定点时间，24 小时制 HH:mm，如「07:30」「19:00」。与 after_minutes 二选一", false)
+                        .flag("daily", "是否每天重复：true=每天/周期性重复，false 或不填=单次", false)
+                        .num("after_minutes", "多少分钟后触发（1~1440）。与 time 二选一", false)
                         .text("label", "提醒内容，可为空", false)
                         .choice("kind", new String[]{"speak", "weather"}, "speak=念提醒内容，weather=播报天气", false)
                         .build()));
@@ -234,15 +237,25 @@ public final class Tools {
                         : fail("灯环指令没发出去。");
             }
             if ("set_alarm".equals(name)) {
-                Integer min0 = intArg(a, "after_minutes");
-                if (min0 == null) return fail("几分钟后？");
-                int minutes = clamp(min0, 1, 1440);
                 boolean weather = "weather".equals(a.optString("kind", "speak"));
                 String label = a.optString("label", "").trim();
-                // 注意本地闹钟意图的触发条件是「闹钟/提醒/叫我」；只说「播报天气」匹配不到，
-                // 所以天气也拼成「N分钟后提醒我播报天气」，由 action=weather 决定播什么。
-                String text = minutes + "分钟后" + (weather ? "提醒我播报天气"
-                        : (label.isEmpty() ? "提醒我" : "提醒我" + label));
+                // 提醒内容：天气走 action=weather；否则用 label。都拼成"提醒我…"让本地意图命中。
+                String what = weather ? "播报天气" : (label.isEmpty() ? "" : label);
+
+                // ①定点/周期：给了 time（HH:mm）。daily=true 拼"每天"，本地 alarm() 会置 once=false。
+                String time = a.optString("time", "").trim();
+                if (!time.isEmpty()) {
+                    if (!isValidClock(time)) return fail("时间格式不对，说成 7:30 这样。");
+                    boolean daily = a.optBoolean("daily", false);
+                    String text = (daily ? "每天" : "明天") + time + "提醒我" + what;
+                    return route(ctx, text);
+                }
+
+                // ②N 分钟后：一次性。
+                Integer min0 = intArg(a, "after_minutes");
+                if (min0 == null) return fail("几分钟后，或者几点？");
+                int minutes = clamp(min0, 1, 1440);
+                String text = minutes + "分钟后提醒我" + what;
                 return route(ctx, text);
             }
             if ("cancel_alarms".equals(name)) {
@@ -256,7 +269,8 @@ public final class Tools {
                 return ok(deviceStatus(ctx));
             }
             if ("get_time".equals(name)) {
-                SimpleDateFormat sdf = new SimpleDateFormat("HH:mm", Locale.CHINA);
+                // 声明是"日期与时间"，就得带日期；格式跟本地报时一致（IntentRouter.timeAndWeather）。
+                SimpleDateFormat sdf = new SimpleDateFormat("M月d日 EEE HH:mm", Locale.CHINA);
                 sdf.setTimeZone(CN_TZ);
                 return ok("现在 " + sdf.format(new Date()) + "。");
             }
@@ -268,12 +282,11 @@ public final class Tools {
             }
             if ("set_receiver".equals(name)) {
                 String target = a.optString("target", "").trim();
-                String onRaw = a.optString("on", "").trim();
                 if (target.isEmpty()) return fail("开哪一项？");
-                boolean on = "true".equalsIgnoreCase(onRaw) || "1".equals(onRaw) || "on".equalsIgnoreCase(onRaw);
-                if ("false".equalsIgnoreCase(onRaw) || "0".equals(onRaw) || "off".equalsIgnoreCase(onRaw)) on = false;
-                // 也接受布尔
-                if (a.has("on") && (a.opt("on") instanceof Boolean)) on = a.optBoolean("on");
+                if (!a.has("on")) return fail("开还是关？");
+                // schema 声明 on 是 boolean；模型也可能传 "true"/"false" 字符串。
+                // org.json 的 optBoolean 同时接受 Boolean 与 "true"/"false" 字符串，统一走它。
+                boolean on = a.optBoolean("on", false);
                 String phrase;
                 if ("dlna".equals(target) || "cast".equals(target)) phrase = (on ? "打开" : "关闭") + "DLNA";
                 else if ("airplay".equals(target)) phrase = (on ? "打开" : "关闭") + "隔空播放";
@@ -314,6 +327,21 @@ public final class Tools {
             return Integer.parseInt(String.valueOf(v).trim());
         } catch (Throwable t) {
             return null;
+        }
+    }
+
+    /** 校验 HH:mm / H:mm 格式，避免模型把「七点半」之类直接塞进来匹配不上正则。 */
+    private static boolean isValidClock(String s) {
+        if (s == null) return false;
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("^(\\d{1,2}):(\\d{2})$").matcher(s.trim());
+        if (!m.matches()) return false;
+        try {
+            int h = Integer.parseInt(m.group(1));
+            int min = Integer.parseInt(m.group(2));
+            return h >= 0 && h <= 23 && min >= 0 && min <= 59;
+        } catch (Throwable t) {
+            return false;
         }
     }
 

@@ -314,9 +314,7 @@ public final class IntentRouter {
 
     private static String alarm(Context ctx, String t) {
         // 触发条件：闹钟 / 提醒 / 叫我；或「播报 + 定时词」（例如每天早上七点半播报一次天气）
-        boolean scheduledBroadcast = t.contains("播报")
-                && (t.contains("每天") || t.contains("每早") || t.contains("每晚")
-                    || t.contains("定时") || t.contains("早上") || t.contains("明天"));
+        boolean scheduledBroadcast = t.contains("播报") && hasRecurrenceWord(t);
         boolean wantsAlarm = t.contains("闹钟") || t.contains("提醒") || t.contains("叫我") || scheduledBroadcast;
         if (!wantsAlarm) return null;
         String n = normalizeNumbers(t);
@@ -355,32 +353,26 @@ public final class IntentRouter {
             return "已关 " + closed[0] + " 个闹钟。";
         }
 
-        String label = t.length() > 30 ? t.substring(0, 30) : t;
-        Matcher after = ALARM_AFTER.matcher(n);
-        if (after.find()) {
-            int minutes = clamp(Integer.parseInt(after.group(1)), 1, 24 * 60);
-            SimpleDateFormat hm = new SimpleDateFormat("HH:mm", Locale.CHINA);
-            hm.setTimeZone(CN_TZ);
-            String at = hm.format(new Date(System.currentTimeMillis() + minutes * 60000L));
-            String err = addAlarm(ctx, at, label, true, action);
-            if (err != null) return err;
-            String when = minutes >= 60
-                    ? (minutes / 60) + " 小时" + (minutes % 60 == 0 ? "" : (minutes % 60) + " 分钟")
-                    : minutes + " 分钟";
-            if ("weather".equals(action)) return "好，" + when + "播天气。";
-            return "好，" + when + "提醒你。";
-        }
+        // 只存真正的提醒内容，别把「每天7:30提醒我做运动30分钟」整句当 label——
+        // 到点播报会变成「闹钟时间到。每天7:30提醒我做运动30分钟」，啰嗦且重复时间。
+        String label = alarmLabel(n, action);
 
+        // 两种时间表达都找出来，按「在句里先出现的是哪个」决定语义：
+        // - 「每天7:30…运动30分钟」→ 定点 7:30（AT 在前面），不被 label 里的 30 分钟带偏；
+        // - 「30分钟后…9点开会」→ 相对 30 分钟（AFTER 在前面），不被 label 里的 9 点带偏。
         Matcher at = ALARM_AT.matcher(n);
-        if (at.find()) {
+        Matcher after = ALARM_AFTER.matcher(n);
+        boolean atFound = at.find();
+        boolean afterFound = after.find();
+        boolean useAt = atFound && (!afterFound || at.start() < after.start());
+        if (useAt) {
             int hour = Integer.parseInt(at.group(1));
             int minute = at.group(2) == null ? 0 : Integer.parseInt(at.group(2));
             if (hour > 23 || minute > 59) {
                 return "几点？说「明天七点」。";
             }
             String hhmm = String.format(Locale.CHINA, "%02d:%02d", hour, minute);
-            boolean daily = t.contains("每天") || t.contains("每早") || t.contains("每晚")
-                    || t.contains("每周") || t.contains("定时");
+            boolean daily = hasRecurrenceWord(t);
             boolean tomorrow = t.contains("明天");
             String err = addAlarm(ctx, hhmm, label, !daily, action);
             if (err != null) return err;
@@ -394,7 +386,52 @@ public final class IntentRouter {
             }
             return "好，" + when + " " + hhmm + " 提醒你。";
         }
+
+        if (afterFound) {
+            int minutes = clamp(Integer.parseInt(after.group(1)), 1, 24 * 60);
+            SimpleDateFormat hm = new SimpleDateFormat("HH:mm", Locale.CHINA);
+            hm.setTimeZone(CN_TZ);
+            String atTime = hm.format(new Date(System.currentTimeMillis() + minutes * 60000L));
+            String err = addAlarm(ctx, atTime, label, true, action);
+            if (err != null) return err;
+            String when = minutes >= 60
+                    ? (minutes / 60) + " 小时" + (minutes % 60 == 0 ? "" : (minutes % 60) + " 分钟")
+                    : minutes + " 分钟";
+            if ("weather".equals(action)) return "好，" + when + "播天气。";
+            return "好，" + when + "提醒你。";
+        }
         return "几点？";
+    }
+
+    /** 周期词表：scheduledBroadcast 与定点 daily 判定共用，避免两处词表不一致。 */
+    private static boolean hasRecurrenceWord(String t) {
+        String[] words = { "每天", "每早", "每晚", "每周", "每日", "定时", "周期", "定期", "天天" };
+        for (String w : words) if (t.contains(w)) return true;
+        return false;
+    }
+
+    /**
+     * 从原话里剥出真正的提醒内容：去掉「提醒我/叫我/播报天气」这些指令词、
+     * 以及开头的周期词+时间。天气提醒由 action 决定播什么，label 留空即可。
+     */
+    private static String alarmLabel(String t, String action) {
+        if ("weather".equals(action)) return "";
+        String s = t;
+        // 主要指令词「提醒我/叫我」：剥掉它和它前面的部分，后面的才是提醒内容。
+        // 注意不能用 indexOf 循环剥「闹钟/闹中」——「提醒我买闹钟」会被误剥成空。
+        for (String w : new String[] { "提醒我", "叫我" }) {
+            int idx = s.indexOf(w);
+            if (idx >= 0) {
+                s = s.substring(idx + w.length());
+                break;
+            }
+        }
+        // 没有「提醒我」时，剥句首残留的「闹钟/闹中」（ASR 常见误识别）
+        s = s.replaceFirst("^(?:闹钟|闹中)\\s*", "");
+        // 去掉句首残留的时间/周期词，例如「每天7:30」「明天19:00」
+        s = s.replaceFirst("^(?:每天|每早|每晚|每周|每日|定时|周期|定期|天天|明天)?\\s*\\d{1,2}\\s*[点时:：]\\s*\\d{0,2}\\s*分?\\s*", "");
+        s = s.trim();
+        return s.length() > 30 ? s.substring(0, 30) : s;
     }
 
     /** 追加一个闹钟，超过 50 个时不写。 */

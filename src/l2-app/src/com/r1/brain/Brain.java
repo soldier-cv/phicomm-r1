@@ -82,6 +82,8 @@ public class Brain {
     private static final int HISTORY_ITEM_MAX_CHARS = 200;
     /** 输出预算上限只有一处：{@link Config#MAX_TOKENS_LIMIT}，这里不再另设。 */
     private static final int HISTORY_MAX = 50;
+    /** 模型彻底答不上来时的口语化兜底。这类回复不写进历史，免得留垃圾上下文带偏下一轮。 */
+    private static final String FALLBACK_REPLY = "这个问题我暂时答不上来，换个说法试试。";
 
     /**
      * 记录一轮对话到历史（语音与网页共用，schema 也共用）。
@@ -114,6 +116,9 @@ public class Brain {
     public static String recordTurn(Context ctx, String user, String reply,
                                     String source, String model, long costMs) {
         if (ctx == null || user == null || reply == null) return "";
+        // 兜底/占位回复不是真实问答，写进历史只会当垃圾上下文带偏下一轮（模型看到自己
+        // 老回「null」「答不上来」就学着也这么答）。这类轮次整轮不记。
+        if (FALLBACK_REPLY.equals(reply.trim()) || isPlaceholderReply(reply)) return "";
         final long now = System.currentTimeMillis();
         final SimpleDateFormat sdf = new SimpleDateFormat("HH:mm:ss", Locale.CHINA);
         sdf.setTimeZone(CN_TZ);
@@ -355,7 +360,9 @@ public class Brain {
         if (isPlaceholderReply(reply.content)) {
             Log.w(TAG, "模型返回占位回复 \"" + reply.content + "\"，降低温度重试一次");
             body.put("temperature", 0.2);
-            LlmReply retry = requestOnce(cfg, body, budget);
+            // 用 body 里当前生效的预算（可能已被降额），别重置回 1M 让降额链条重跑一遍
+            int budgetNow = body.has("max_tokens") ? body.optInt("max_tokens", budget) : budget;
+            LlmReply retry = requestOnce(cfg, body, budgetNow);
             if (retry.toolCalls.length() > 0) {
                 return runTools(retry);
             }
@@ -363,10 +370,12 @@ public class Brain {
                 return retry.content;
             }
             Log.w(TAG, "重试仍是占位回复，按未听懂兜底");
-            return "这个问题我暂时答不上来，换个说法试试。";
+            return FALLBACK_REPLY;
         }
         if (reply.content.isEmpty()) {
-            throw new IllegalStateException(emptyReplyMessage(reply, budget, budget));
+            // 用 body 里当前生效的预算（可能已降额），别拿 1M 误导用户「把最大输出调大」
+            int budgetNow = body.has("max_tokens") ? body.optInt("max_tokens", budget) : budget;
+            throw new IllegalStateException(emptyReplyMessage(reply, budgetNow));
         }
         return reply.content;
     }
@@ -398,10 +407,11 @@ public class Brain {
                 + "【怎么说话】像朋友聊天一样自然、口语化，别用书面腔、别念 markdown 符号，也别复述对方的话。"
                 + "通常一两句说完就行；对方明确要讲故事、详细讲讲时再多说几句。\n"
                 + "【你能做的事】分两类，都别客气：\n"
-                + "- 控制这台音箱——调音量、放歌、切歌、设闹钟、查天气、看时间、开关灯环、投屏蓝牙这些，"
+                + "- 控制这台音箱——调音量、放歌、切歌、设闹钟/提醒、查天气日期时间、开关灯环、投屏蓝牙这些，"
                 + (withTools
                     ? "你都有对应的工具，用户一说就直接调用去做，做完简短说一句结果，不要反问、不要先解释。"
-                    : "这些由本地程序执行，你把确切说法告诉用户（比如「说『音量调大点』我来弄」）。")
+                        + "闹钟能设「N 分钟后」「某时间」和「每天/周期重复」，用户说周期提醒就用 time+daily 参数，别说做不到。"
+                    : "这些音箱本地已经处理了，不用你动手；用户提这类需求时照常聊天即可，别声称自己做不到。")
                 + "\n- 陪用户聊天、回答问题、讲笑话、出主意、闲聊——这些直接用自己的话正常回答就行，"
                 + "不需要任何工具，也绝不要说「我做不到」或「我没有这个功能」。\n"
                 + "【底线】设备控制这类事，只有真的做完了才能说「已经弄好」；没做的别说「已开启」"
@@ -479,6 +489,23 @@ public class Brain {
             body.remove("tool_choice");
             res = post(cfg, url, body);
         }
+        // 默认预算是 1M，但有的模型上限远小于此（如智谱 GLM-4.5 上限 96K），会回 400。
+        // 阶梯降额重试：这样 1M 默认值既能喂饱混元，换成低上限模型也不会整条链路瘫痪。
+        // 降额只发生在 400 之后，正常模型一次都不多花请求。
+        int currentMax = maxTokens;
+        int[] ladder = { 98304, 8192, 2048 };
+        for (int next : ladder) {
+            if (res.code != 400 || currentMax <= next) continue;
+            String why = res.text();
+            // 只对「看起来是预算超限」的 400 降额：key 无效、模型名拼错这类 400 降额也没用，
+            // 白跑 3 次每次可能读 20 秒。错误文案各家写法不同，按常见关键词宽松匹配即可。
+            if (!looksLikeMaxTokensError(why)) break;
+            Log.w(TAG, "上游拒绝 max_tokens=" + currentMax + "，降到 " + next + " 重试: "
+                    + (why.length() > 120 ? why.substring(0, 120) : why));
+            currentMax = next;
+            body.put("max_tokens", currentMax);
+            res = post(cfg, url, body);
+        }
         String text = res.text();
         if (!res.ok()) {
             throw new IllegalStateException("HTTP " + res.code
@@ -523,19 +550,39 @@ public class Brain {
     }
 
     /**
+     * 400 是否像是 max_tokens 超限。各家网关文案不同，宽松匹配：命中预算相关词就降额；
+     * 若是 key 无效、模型不存在这类明确无关的 400，则不降额，避免白跑 3 次慢请求。
+     */
+    private static boolean looksLikeMaxTokensError(String text) {
+        if (text == null) return false;
+        String t = text.toLowerCase(Locale.ROOT);
+        if (t.contains("max_tokens") || t.contains("max_completion_tokens")
+                || t.contains("max output") || t.contains("too large") || t.contains("exceed")) {
+            return true;
+        }
+        // 明确是鉴权/模型问题的，交给上层原样报错，降额无意义
+        if (t.contains("api key") || t.contains("invalid_api") || t.contains("authentication")
+                || t.contains("unauthorized") || t.contains("model not found") || t.contains("invalid model")) {
+            return false;
+        }
+        // 其余不确定的 400：仍值得一试降额（总比直接失败好，最多 3 次且 400 通常很快）
+        return true;
+    }
+
+    /**
      * 把"空回复"翻译成用户能下手的原因。
      *
      * <p>这段文案会进网页对话，也可能被播报，必须说清是输出额度问题；
      * 老版本统一提示"检查 API Key / 网络"，把人带到了完全错误的方向。
      */
-    private String emptyReplyMessage(LlmReply reply, int budget, int used) {
+    private String emptyReplyMessage(LlmReply reply, int budget) {
         if ("length".equals(reply.finishReason)) {
-            return "大模型的正文被截断了，没来得及说完（本次预算 " + used
+            return "大模型的正文被截断了，没来得及说完（预算 " + budget
                     + (reply.reasoningTokens > 0 ? "，其中思考占了 " + reply.reasoningTokens : "")
-                    + "）。这不是 Key 或网络问题：可以把设置页的「最大输出」调大（当前 " + budget + "）。";
+                    + "）。这不是 Key 或网络问题：可以把设置页的「最大输出」调大。";
         }
         return "大模型返回了空内容（finish=" + (reply.finishReason.isEmpty() ? "未知" : reply.finishReason)
-                + "，本次预算 " + used + "）。请确认该模型支持 /chat/completions，或换一个模型试试。";
+                + "，预算 " + budget + "）。请确认该模型支持 /chat/completions，或换一个模型试试。";
     }
 
     /** 一次大模型响应的解析结果。 */
