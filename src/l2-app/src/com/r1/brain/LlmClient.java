@@ -126,8 +126,8 @@ public final class LlmClient {
         JSONObject body = new JSONObject();
         body.put("model", model);
         mode.apply(body);
-        // 留出推理型模型的思考额度，避免"200 但正文为空"的假通过
-        body.put("max_tokens", mode.mayThink() ? 768 : 256);
+        // 统一用配置里的输出预算上限：预算足够大，思考再长也不会让正文为空（假通过）
+        body.put("max_tokens", Config.MAX_TOKENS_LIMIT);
         body.put("temperature", 0);
         body.put("stream", false);
         JSONArray messages = new JSONArray();

@@ -88,7 +88,7 @@ public class HttpProbe {
             }
             check(w, "Config.toJson / applyJson 已收口", hasToJson && hasApplyJson);
             check(w, "clampMaxTokens(0) = 32", Config.clampMaxTokens(0) == 32);
-            check(w, "clampMaxTokens(9999) = 2048", Config.clampMaxTokens(9999) == 2048);
+            check(w, "clampMaxTokens(9999) = MAX_TOKENS_LIMIT", Config.clampMaxTokens(9999) == Config.MAX_TOKENS_LIMIT);
             check(w, "normalizeChatUrl 补 /v1", "https://api.x.com/v1/chat/completions"
                     .equals(LlmClient.normalizeChatUrl("https://api.x.com")));
 

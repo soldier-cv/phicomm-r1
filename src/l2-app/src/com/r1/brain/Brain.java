@@ -80,10 +80,7 @@ public class Brain {
     /** 多轮上下文：最多带回最近 3 轮（6 条消息），每条截断，避免 Token 膨胀。 */
     private static final int HISTORY_TURNS = 3;
     private static final int HISTORY_ITEM_MAX_CHARS = 200;
-    /** 推理型模型的思考 token 与正文共用 max_tokens，这里给思考额外留的额度。 */
-    private static final int REASONING_HEADROOM = 1024;
-    /** 单次请求上限：HTTP 读超时只有 20 秒，再大也答不完。 */
-    private static final int MAX_TOKENS_CAP = 2048;
+    /** 输出预算上限只有一处：{@link Config#MAX_TOKENS_LIMIT}，这里不再另设。 */
     private static final int HISTORY_MAX = 50;
 
     /**
@@ -297,31 +294,11 @@ public class Brain {
         body.put("temperature", cfg.temperature);
         body.put("stream", false);
 
-        String prompt = (cfg.systemPrompt != null && !cfg.systemPrompt.trim().isEmpty())
+        // 用户配置只管人设；下面这段内置说明始终附加，用户改设置也不会把"怎么说话、能做什么"弄丢。
+        String persona = (cfg.systemPrompt != null && !cfg.systemPrompt.trim().isEmpty())
                 ? cfg.systemPrompt.trim()
-                : "你是一台智能音箱。设备默认用中文普通话回话，回复念出来就要能听懂："
-                + "口语化，**一句话说完，最好不超过 20 个字**，不用 markdown，不复述用户的话。"
-                + "用户明确要求「详细讲讲/讲故事」时才展开。";
-        // 硬规则不放进可配置的 systemPrompt：用户改设置时不该把这个约束弄丢。
-        // 2026-11-03 实测：模型回了「好嘞，已帮你开启连续对话」，而配置里 continuousChat 仍是 false，
-        // 用户以为开了、接着说，结果一句都没被听见。
-        if (cfg.llmTools) {
-            // 2026-11-05 起模型有工具了：先前的「你没有操作能力」必须换掉，
-            // 否则它会回「我这边没法直接调音量」（实测被用户当场吐槽）。
-            prompt = prompt + "\n\n【能用工具就直接做】\n"
-                    + "- 回答最多一句话、不超过 30 个字：这些字要一个个念出来，长了一句要多花好几秒。\n"
-                    + "- 用户让你做某事、且下面有对应工具：直接调用，不要先解释、不要问「要不要我帮你」、不要复述用户的话。\n"
-                    + "- 缺参数就用最合理的默认值（「大一点」≈ 加 20%），不要反问；只有缺「歌名/时间/城市」这种猜不到的信息才问一句。\n"
-                    + "- 一句话只调必要的工具，调完就停，不要连环调用。\n"
-                    + "- 工具返回的内容就是最终结果：不要再改写或补充解释，直接按它回答。\n"
-                    + "- 工具失败或没有对应工具：如实说一句做不到，不要编造「已完成」。\n"
-                    + "- 没有调用工具时，绝对不能说「已为你开启/已设置/已完成」。\n";
-        } else {
-            prompt = prompt + "\n\n【硬规则】你没有直接操作设备的能力：开关连续对话、播放音乐、设置闹钟、"
-                    + "调音量、开灯都只能由本地程序执行。你只有在真正执行后才会收到结果；"
-                    + "不确定是否执行过时，不要声称「已为你开启/已设置/已完成」，也不要编造执行结果。"
-                    + "用户想要某个操作时，把确切指令说出来让他照说，例如「说『开启连续对话』我就打开」。";
-        }
+                : "你是斐讯 R1 智能音箱的语音助手「小讯」，性格亲切自然。";
+        String prompt = persona + "\n\n" + builtInConduct(cfg.llmTools);
 
         JSONArray messages = new JSONArray();
         JSONObject sys = new JSONObject();
@@ -355,11 +332,6 @@ public class Brain {
         messages.put(user);
         body.put("messages", messages);
 
-        // 推理型模型（ouyi-5-preview、deepseek-reasoner 这类）会先花"思考 token"再写正文，
-        // 两者共用同一份 max_tokens。用户填的预算本来是给正文的，这里额外留出思考额度，
-        // 否则整份额度被思考吃光后正文为空（finish_reason=length），看起来就像"Key 失效"。
-        // 思考控制：先按设置写 reasoning_effort；"关闭"档不再给思考留额度，
-        // 其余档位（含"自动"，模型可能是推理型）都要留，否则预算会被思考吃光。
         // 模型有工具就能真的做事；上游不认 tools 时会自动去掉重发（见 requestOnce）。
         if (cfg.llmTools) {
             body.put("tools", Tools.schema());
@@ -368,18 +340,11 @@ public class Brain {
 
         ReasoningEffort effort = ReasoningEffort.of(cfg.reasoningEffort);
         effort.apply(body);
-        int budget = Math.max(32, Math.min(MAX_TOKENS_CAP, cfg.maxTokens));
-        // 部分推理网关不认 reasoning_effort:none（实测 plan/hy-flash 照样输出 reasoning_content），
-        // 即使"关闭"思考也会先写一大段思考再写正文，和正文共用 max_tokens。
-        // 若这里按 budget 原样发，256 额度会被思考吃光、正文一个字都写不出（content=JSON null）。
-        // 所以无论什么档位都留思考额度；非推理模型不会产生思考 token，留着也不浪费。
-        int withHeadroom = Math.min(MAX_TOKENS_CAP, budget + REASONING_HEADROOM);
-        LlmReply reply = requestOnce(cfg, body, withHeadroom);
-        if (reply.isEmpty() && "length".equals(reply.finishReason) && withHeadroom < MAX_TOKENS_CAP) {
-            // 留了思考额度还是被截断：顶到上限再试一次。只在失败路径多花一次请求。
-            Log.i(TAG, "空回复(finish=length)，输出预算 " + withHeadroom + " → " + MAX_TOKENS_CAP + " 重试");
-            reply = requestOnce(cfg, body, MAX_TOKENS_CAP);
-        }
+        // 预算只有一个来源、一个上限（Config.MAX_TOKENS_LIMIT，默认 1M）。
+        // 推理模型的思考 token 和正文共用同一份 max_tokens，预算给到 1M 后
+        // 思考再长也吃不光正文，不需要额外的 headroom 和"顶格重试"那套补丁。
+        int budget = Config.clampMaxTokens(cfg.maxTokens);
+        LlmReply reply = requestOnce(cfg, body, budget);
         // 模型决定做事：直接执行，并把工具返回的固定文案当作最终回复（不再多要一次模型请求）
         if (reply.toolCalls.length() > 0) {
             return runTools(reply);
@@ -390,7 +355,7 @@ public class Brain {
         if (isPlaceholderReply(reply.content)) {
             Log.w(TAG, "模型返回占位回复 \"" + reply.content + "\"，降低温度重试一次");
             body.put("temperature", 0.2);
-            LlmReply retry = requestOnce(cfg, body, withHeadroom);
+            LlmReply retry = requestOnce(cfg, body, budget);
             if (retry.toolCalls.length() > 0) {
                 return runTools(retry);
             }
@@ -401,7 +366,7 @@ public class Brain {
             return "这个问题我暂时答不上来，换个说法试试。";
         }
         if (reply.content.isEmpty()) {
-            throw new IllegalStateException(emptyReplyMessage(reply, budget, withHeadroom));
+            throw new IllegalStateException(emptyReplyMessage(reply, budget, budget));
         }
         return reply.content;
     }
@@ -415,6 +380,33 @@ public class Brain {
         String t = s.trim().toLowerCase(Locale.ROOT);
         return "null".equals(t) || "none".equals(t) || "undefined".equals(t)
                 || "nan".equals(t) || "nil".equals(t);
+    }
+
+    /**
+     * 内置行为说明：跟人设拼在一起发给模型，始终附加，用户改设置也丢不掉。
+     *
+     * <p>写得像跟人说话，而不是罗列机器指令——模型照着这个语气回，播报出来才自然。
+     * 关键是把「设备控制」和「文本能力」分开讲清楚：前者有工具就直接做，
+     * 后者（聊天、讲笑话、问答）用文字正常答，绝不能说成"没有工具所以做不到"。
+     * 2026-12-12 实测：旧版"工具失败就说做不到"让模型把「讲个笑话」也拒答了。
+     *
+     * @param withTools 是否开放了设备控制工具
+     * @return 内置说明文本
+     */
+    private static String builtInConduct(boolean withTools) {
+        String s = "你在跟一位对着音箱说话的人聊天，你说的话会被直接念出来给他听。\n"
+                + "【怎么说话】像朋友聊天一样自然、口语化，别用书面腔、别念 markdown 符号，也别复述对方的话。"
+                + "通常一两句说完就行；对方明确要讲故事、详细讲讲时再多说几句。\n"
+                + "【你能做的事】分两类，都别客气：\n"
+                + "- 控制这台音箱——调音量、放歌、切歌、设闹钟、查天气、看时间、开关灯环、投屏蓝牙这些，"
+                + (withTools
+                    ? "你都有对应的工具，用户一说就直接调用去做，做完简短说一句结果，不要反问、不要先解释。"
+                    : "这些由本地程序执行，你把确切说法告诉用户（比如「说『音量调大点』我来弄」）。")
+                + "\n- 陪用户聊天、回答问题、讲笑话、出主意、闲聊——这些直接用自己的话正常回答就行，"
+                + "不需要任何工具，也绝不要说「我做不到」或「我没有这个功能」。\n"
+                + "【底线】设备控制这类事，只有真的做完了才能说「已经弄好」；没做的别说「已开启」"
+                + "「已设置」。确实没法做到的，坦白说一句就好，别编；聊天问答不属于「做不到」，正常答。";
+        return s;
     }
 
     /**
@@ -538,13 +530,12 @@ public class Brain {
      */
     private String emptyReplyMessage(LlmReply reply, int budget, int used) {
         if ("length".equals(reply.finishReason)) {
-            return "大模型把输出额度全用在思考上了，正文没来得及写（max_tokens " + used
-                    + (reply.reasoningTokens > 0 ? " 中思考占 " + reply.reasoningTokens : "")
-                    + "）。这不是 Key 或网络问题：可以把设置页的「思考」改成关闭，或把「最大输出」调大（当前 "
-                    + budget + "，建议 1024 以上）。";
+            return "大模型的正文被截断了，没来得及说完（本次预算 " + used
+                    + (reply.reasoningTokens > 0 ? "，其中思考占了 " + reply.reasoningTokens : "")
+                    + "）。这不是 Key 或网络问题：可以把设置页的「最大输出」调大（当前 " + budget + "）。";
         }
         return "大模型返回了空内容（finish=" + (reply.finishReason.isEmpty() ? "未知" : reply.finishReason)
-                + "，输出预算 " + used + "）。请确认该模型支持 /chat/completions，或换一个模型试试。";
+                + "，本次预算 " + used + "）。请确认该模型支持 /chat/completions，或换一个模型试试。";
     }
 
     /** 一次大模型响应的解析结果。 */

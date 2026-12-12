@@ -5,12 +5,13 @@
 
 ## [Unreleased]
 
+### Changed
+- **输出预算统一到一个上限**：此前 `Config`（32~2048）、`Brain`（`MAX_TOKENS_CAP`+`REASONING_HEADROOM`）、`LlmClient.ping`（768/256）、错误文案各管一段上限。现在只认 `Config.MAX_TOKENS_LIMIT`（默认 1M），`clampMaxTokens`、真对话、连通性测试、断言全部引用它；删掉 headroom 与「顶格重试」补丁——预算给到 1M，推理模型的思考 token 再长也吃不光正文。
+- **系统提示词重写，说人话**：旧版把音箱写成「没有对应工具就说做不到」的机器人口吻，连「讲个笑话」都被拒答。新版把能力分成两类讲清楚——控制音箱（有工具就直接做）+ 聊天/问答/讲笑话（用文字正常答，绝不说做不到）；语气要求像朋友聊天、口语化、不念 markdown。内置规则始终附加在用户人设之后，改设置也不会弄丢。
+
 ### Fixed
-- **问了话却播报「null」，看起来像没走模型**：根因是推理模型（`plan/hy-flash`）会把 `max_tokens` 预算全用在 `reasoning_content` 上，正文 `content` 返回 JSON `null`；旧代码用 `optString` 把 JSON null 变成了字符串 `"null"`（4 个字符）当正文播了出去。三处修复：
-  - `requestOnce` 显式识别 `content` 的 JSON null，当作空回复走已有的「加大预算重试」逻辑；
-  - 无论思考档位都预留 `REASONING_HEADROOM`，避免思考把正文额度吃光（实测网关即使 `reasoning_effort:none` 仍产生思考 token，流式传输也改变不了共用预算池的事实，故未改流式）；
-  - 兜底拦截字符串 `"null"`/`"none"` 等占位回复，低温度重试无效则给口语化文案，绝不把「null」念出来。
-  - 推理过程（`reasoning_content`）全链路从不读取、绝不进播报，仅用 `reasoningTokens` 记诊断日志。
+- **问了话却播报「null」，看起来像没走模型**：根因是推理模型（`plan/hy-flash`）把 `max_tokens` 预算全用在 `reasoning_content` 上，正文 `content` 返回 JSON `null`；旧代码 `optString` 把 JSON null 变成字符串 `"null"` 播了出去。现在 `requestOnce` 显式识别 JSON null 当空回复处理，并保留占位符兜底（真返回 `"null"` 字面量时低温度重试、仍无效给口语化文案），绝不把「null」念出来。
+- 推理过程（`reasoning_content`）全链路从不读取、绝不进播报，`reasoningTokens` 只用于诊断日志。
 
 ## [配网 v0.1.6] - 2026-12-05
 

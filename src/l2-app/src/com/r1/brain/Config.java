@@ -34,7 +34,9 @@ public class Config {
     public String model = "GLM-4.5-Flash";
     public String systemPrompt = "你是斐讯 R1 智能音箱的语音助手“小讯”。回答要口语化、简短自然，控制在两三句话以内，不要用 markdown。";
     public float temperature = 0.7f;
-    public int maxTokens = 512;
+    /** 大模型输出预算的唯一上限。默认按 1M 配，思考 token 再也不会挤没正文。 */
+    public static final int MAX_TOKENS_LIMIT = 1000000;
+    public int maxTokens = MAX_TOKENS_LIMIT;
     /** 思考（推理）控制：默认关闭；auto/none/low/medium/high，见 {@link ReasoningEffort}。 */
     public String reasoningEffort = "none";
 
@@ -691,9 +693,10 @@ public class Config {
         }
     }
 
-    /** 输出预算统一限制在 32~2048：越界值按边界取，避免把设备或上游打死。 */
-    public static int clampMaxTokens(int value) {        if (value < 32) return 32;
-        return Math.min(value, 2048);
+    /** 输出预算统一限制在 32~{@link #MAX_TOKENS_LIMIT}：越界值按边界取，全项目只认这一个上限。 */
+    public static int clampMaxTokens(int value) {
+        if (value < 32) return 32;
+        return Math.min(value, MAX_TOKENS_LIMIT);
     }
 
     /**
