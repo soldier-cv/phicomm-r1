@@ -103,11 +103,19 @@ try {
 
     $manifestPath = Join-Path $tmp $manifestName
     $apkPath = Join-Path $tmp $apkAssets[0].name
+    # 保留版本数从 gitee.env 读取（Read-EnvFile 已加载），默认 5；非法值回落 5，避免误清历史
+    $keep = 5
+    if ($env:GITEE_KEEP_RELEASES -match '^\d+$' -and [int]$env:GITEE_KEEP_RELEASES -gt 0) {
+        $keep = [int]$env:GITEE_KEEP_RELEASES
+    } else {
+        Write-Host "GITEE_KEEP_RELEASES 未配置或非法（值='$env:GITEE_KEEP_RELEASES'），使用默认 5"
+    }
+    Write-Host "本产品线（前缀 $prefix）保留最近 $keep 个版本"
     & (Join-Path $PSScriptRoot '../github/scripts/gitee-release.ps1') `
         -Owner $owner -Repo $giteeRepo -Tag $tag -TagPrefixes $prefix `
         -ReleaseName $releaseName -Body ([string]$release.body) `
         -ManifestPath $manifestPath -ManifestName $manifestName `
-        -Assets $apkPath -KeepReleases 2
+        -Assets $apkPath -KeepReleases $keep
     if ($LASTEXITCODE -ne 0) { throw "仓库内 Gitee Release 脚本失败，退出码 $LASTEXITCODE" }
 } finally {
     Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue
