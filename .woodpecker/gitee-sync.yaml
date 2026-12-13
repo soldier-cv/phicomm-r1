@@ -59,12 +59,17 @@ steps:
         if [ -z "$${TAG}" ]; then TAG="$${DEPLOY_TAG:-}"; fi
       - >-
         echo "事件=$${CI_PIPELINE_EVENT:-?} 仓库=$${CI_REPO} tag=$${TAG:-<空，用最新 Release>}"
-      # r1 存在无 Release 的 tag（v0.5.x 之类），先判有无再调脚本，避免白等
+      # r1 存在无 Release 的 tag（v0.5.x 之类），按产品线前缀早退；
+      # provision-* / l2-* 交给 sync-phicomm-release.ps1 轮询等待 GitHub Actions 构建完建 Release
       - >-
-        if [ -n "$${TAG}" ] && ! gh release view "$${TAG}" --repo "$${CI_REPO}" >/dev/null 2>&1; then
-          echo "tag $${TAG} 在 GitHub 无对应 Release，跳过同步（不是故障）";
-          exit 0;
-        fi
+        case "$${TAG}" in
+          provision-*|PROVISION-*|l2-*|L2-*) ;;
+          "") ;;
+          *)
+            echo "tag $${TAG} 不属于 provision-/l2- 发版产品线，跳过同步（不是故障）";
+            exit 0;
+            ;;
+        esac
       - >-
         pwsh -NoProfile -File .woodpecker/sync-phicomm-release.ps1
 

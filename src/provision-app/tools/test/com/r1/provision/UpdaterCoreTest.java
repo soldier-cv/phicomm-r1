@@ -1,5 +1,7 @@
 package com.r1.provision;
 
+import org.json.JSONArray;
+
 import java.io.File;
 import java.io.FileOutputStream;
 
@@ -97,7 +99,7 @@ public final class UpdaterCoreTest {
         String attached = "["
                 + "{\"id\":1,\"name\":\"latest.json\",\"browser_download_url\":\"https://gitee.com/o/r/releases/download/t/latest.json\"},"
                 + "{\"id\":2,\"name\":\"r1provision-v0.4.0.apk\",\"browser_download_url\":\"http://evil.example/a.apk\"}]";
-        org.json.JSONArray assets = UpdaterCore.assets(attached);
+        JSONArray assets = UpdaterCore.assets(attached);
         check(UpdaterCore.findAssetUrl(assets, "latest.json") != null, "找到清单附件");
         check(UpdaterCore.findAssetUrl(assets, "LATEST.JSON") != null, "附件名忽略大小写");
         check(UpdaterCore.findAssetUrl(assets, "r1provision-v0.4.0.apk") == null,
@@ -215,56 +217,91 @@ public final class UpdaterCoreTest {
 
     /**
      * 镜像有效但可能落后：必须限时对照权威源。
-     * current=1.0.0 / Gitee=1.0.0 / GitHub=1.1.0 → 应选 1.1.0。
+     * 覆盖：镜像=本机但权威更高、镜像高于本机仍落后权威、同版本留镜像、镜像超前、
+     * 权威超时、权威缺清单（高于/不高于镜像）、权威清单损坏、镜像缺失、混入更高 L2 Tag。
      */
     private static void testPreferAuthoritativeManifest() throws Exception {
-        String gitee100 = "{"
-                + "\"version\":\"1.0.0\","
-                + "\"notes\":\"gitee\","
-                + "\"url\":\"https://gitee.com/huaxudong/phicomm-r1/releases/download/provision-v1.0.0/r1provision-v1.0.0.apk\","
-                + "\"size\":100,"
-                + "\"sha256\":\"abc\"}";
-        String github110 = "{"
-                + "\"version\":\"1.1.0\","
-                + "\"notes\":\"github\","
-                + "\"url\":\"https://github.com/soldier-cv/phicomm-r1/releases/download/provision-v1.1.0/r1provision-v1.1.0.apk\","
-                + "\"size\":110,"
-                + "\"sha256\":\"def\"}";
-        String gitee120 = "{"
-                + "\"version\":\"1.2.0\","
-                + "\"notes\":\"gitee-ahead\","
-                + "\"url\":\"https://gitee.com/huaxudong/phicomm-r1/releases/download/provision-v1.2.0/r1provision-v1.2.0.apk\","
-                + "\"size\":120,"
-                + "\"sha256\":\"ghi\"}";
+        String gitee100 = manifestJson("1.0.0", "gitee",
+                "https://gitee.com/huaxudong/phicomm-r1/releases/download/provision-v1.0.0/r1provision-v1.0.0.apk",
+                100L, "aaa100");
+        String github100 = manifestJson("1.0.0", "github",
+                "https://github.com/soldier-cv/phicomm-r1/releases/download/provision-v1.0.0/r1provision-v1.0.0.apk",
+                100L, "aaa100");
+        String gitee105 = manifestJson("1.0.5", "gitee-mid",
+                "https://gitee.com/huaxudong/phicomm-r1/releases/download/provision-v1.0.5/r1provision-v1.0.5.apk",
+                105L, "bbb105");
+        String github110 = manifestJson("1.1.0", "github",
+                "https://github.com/soldier-cv/phicomm-r1/releases/download/provision-v1.1.0/r1provision-v1.1.0.apk",
+                110L, "ddd110");
+        String gitee120 = manifestJson("1.2.0", "gitee-ahead",
+                "https://gitee.com/huaxudong/phicomm-r1/releases/download/provision-v1.2.0/r1provision-v1.2.0.apk",
+                120L, "ggg120");
 
         String[] pick = UpdaterCore.preferAuthoritativeManifest(gitee100, github110, null, false);
-        check(pick[0] != null && pick[0].contains("1.1.0"), "镜像=本机时采用更高的 GitHub 清单");
-        check(pick[1] == null, "选中清单时不应带 blocked");
+        check(pick[0] != null && pick[1] == null, "镜像=本机时采用更高的 GitHub 清单且无 blocked");
+        UpdaterCore.Manifest m = UpdaterCore.parseManifest(pick[0]);
+        check("1.1.0".equals(m.version), "换源后版本号为 1.1.0");
+        check(m.apkUrl.contains("github.com") && m.apkUrl.contains("provision-v1.1.0"),
+                "换源后 URL 来自 GitHub 1.1.0");
+        check(m.size == 110L && "ddd110".equals(m.sha256), "换源后大小与哈希同源一致");
 
-        pick = UpdaterCore.preferAuthoritativeManifest(gitee100, github110, null, false);
-        check(UpdaterCore.compareVersion(
-                UpdaterCore.parseManifest(pick[0]).version, "1.0.0") > 0,
-                "镜像高于本机但仍落后权威源时不该停在镜像");
+        pick = UpdaterCore.preferAuthoritativeManifest(gitee105, github110, null, false);
+        m = UpdaterCore.parseManifest(pick[0]);
+        check("1.1.0".equals(m.version) && m.apkUrl.contains("github.com")
+                && m.size == 110L && "ddd110".equals(m.sha256),
+                "镜像高于本机但仍落后权威源时切到权威源全套字段");
+
+        pick = UpdaterCore.preferAuthoritativeManifest(gitee100, github100, null, false);
+        m = UpdaterCore.parseManifest(pick[0]);
+        check(pick[1] == null && "1.0.0".equals(m.version) && UpdaterCore.isGiteeUrl(m.apkUrl),
+                "版本相同时保留国内镜像清单");
 
         pick = UpdaterCore.preferAuthoritativeManifest(gitee120, github110, null, false);
-        check(pick[0] != null && pick[0].contains("1.2.0"), "镜像版本更高时保留镜像");
+        m = UpdaterCore.parseManifest(pick[0]);
+        check("1.2.0".equals(m.version) && UpdaterCore.isGiteeUrl(m.apkUrl),
+                "镜像版本更高时保留镜像");
 
         pick = UpdaterCore.preferAuthoritativeManifest(gitee100, null, null, true);
-        check(pick[0] != null && pick[0].contains("1.0.0"), "权威源超时维持镜像");
-        check(pick[1] == null, "超时时不伪造 blocked");
+        m = UpdaterCore.parseManifest(pick[0]);
+        check("1.0.0".equals(m.version) && UpdaterCore.isGiteeUrl(m.apkUrl) && pick[1] == null,
+                "权威源超时维持镜像且不伪造 blocked");
 
         pick = UpdaterCore.preferAuthoritativeManifest(gitee100, null, "1.1.0", false);
-        check(pick[0] == null, "权威源已知更高版缺清单时不把旧镜像报最新");
-        check("1.1.0".equals(pick[1]), "记录 blockedVersion=1.1.0");
+        check(pick[0] == null && "1.1.0".equals(pick[1]),
+                "权威源已知更高版缺清单时不把旧镜像报最新");
+
+        pick = UpdaterCore.preferAuthoritativeManifest(gitee120, null, "1.1.0", false);
+        m = UpdaterCore.parseManifest(pick[0]);
+        check("1.2.0".equals(m.version) && pick[1] == null,
+                "权威源 blocked 版本低于镜像时不误拦镜像");
+
+        pick = UpdaterCore.preferAuthoritativeManifest(gitee100, "{broken json", null, false);
+        m = UpdaterCore.parseManifest(pick[0]);
+        check("1.0.0".equals(m.version) && pick[1] == null, "权威源清单损坏时回落镜像");
 
         pick = UpdaterCore.preferAuthoritativeManifest(null, github110, null, false);
-        check(pick[0] != null && pick[0].contains("1.1.0"), "镜像空时直接用权威清单");
+        m = UpdaterCore.parseManifest(pick[0]);
+        check("1.1.0".equals(m.version) && pick[1] == null, "镜像空时直接用权威清单");
+
+        pick = UpdaterCore.preferAuthoritativeManifest(null, null, "1.1.0", false);
+        check(pick[0] == null && "1.1.0".equals(pick[1]), "镜像空且权威缺清单时透传 blocked");
 
         String mixed = "["
                 + "{\"id\":1,\"tag_name\":\"l2-v9.9.9\",\"prerelease\":false},"
                 + "{\"id\":2,\"tag_name\":\"provision-v1.0.0\",\"prerelease\":false}]";
         check("1.0.0".equals(UpdaterCore.highestTagVersion(mixed, "provision-")),
                 "混入更高 L2 Tag 不影响配网最高版");
+    }
+
+    private static String manifestJson(String version, String notes, String url, long size, String sha256) {
+        return "{"
+                + "\"version\":\"" + version + "\","
+                + "\"notes\":\"" + notes + "\","
+                + "\"platforms\":{\"android\":{"
+                + "\"url\":\"" + url + "\","
+                + "\"size\":" + size + ","
+                + "\"sha256\":\"" + sha256 + "\""
+                + "}}}";
     }
 
 

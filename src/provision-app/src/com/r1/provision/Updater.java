@@ -8,10 +8,12 @@ import android.os.Environment;
 
 import org.json.JSONArray;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
@@ -45,6 +47,7 @@ public final class Updater {
     private static final String TAG_PREFIX = "provision-";
 
     private static final int TIMEOUT_MS = 7000;
+    private static final int STALE_PROBE_TIMEOUT_MS = 3000;
     private static final int MAX_RELEASE_PROBES = 3;
 
     public interface Callback {
@@ -271,7 +274,9 @@ public final class Updater {
             return out;
         }
 
-        if (out.blockedVersion == null && github != null) {
+        if (github != null && github.blockedVersion != null
+                && (out.blockedVersion == null
+                || UpdaterCore.compareVersion(github.blockedVersion, out.blockedVersion) > 0)) {
             out.blockedVersion = github.blockedVersion;
         }
         return out;
@@ -307,13 +312,10 @@ public final class Updater {
         return r;
     }
 
-    private static ManifestResult fetchGithubManifestResult() throws Exception {
-        return fetchGithubManifestResult(TIMEOUT_MS);
-    }
-
-    private static ManifestResult fetchGithubManifestResult(int timeoutMs) throws Exception {
+    private static ManifestResult fetchGithubManifestResult(int totalTimeoutMs) throws Exception {
         ManifestResult r = new ManifestResult();
-        String list = httpGet(GITHUB_API + "/releases?per_page=100", timeoutMs);
+        long deadline = System.currentTimeMillis() + totalTimeoutMs;
+        String list = httpGet(GITHUB_API + "/releases?per_page=100", remainingTimeout(deadline));
         String highest = UpdaterCore.highestTagVersion(list, TAG_PREFIX);
         if (highest == null) return r;
         String url = UpdaterCore.findReleaseAssetUrl(list, TAG_PREFIX, MANIFEST_NAME, 1);
@@ -321,14 +323,26 @@ public final class Updater {
             r.blockedVersion = highest;
             return r;
         }
-        String json = httpGet(url, timeoutMs);
-        if (!UpdaterCore.manifestMatchesTag(
-                UpdaterCore.parseManifest(json).version, highest)) {
+        String json = httpGet(url, remainingTimeout(deadline));
+        try {
+            if (!UpdaterCore.manifestMatchesTag(
+                    UpdaterCore.parseManifest(json).version, highest)) {
+                r.blockedVersion = highest;
+                return r;
+            }
+        } catch (Exception e) {
+            // 清单内容损坏属于权威源清单不可用，不能当成网络不可达回退到旧镜像。
             r.blockedVersion = highest;
             return r;
         }
         r.json = json;
         return r;
+    }
+
+    private static int remainingTimeout(long deadlineMs) throws SocketTimeoutException {
+        long left = deadlineMs - System.currentTimeMillis();
+        if (left <= 0) throw new SocketTimeoutException("复核超时");
+        return (int) Math.min(left, Integer.MAX_VALUE);
     }
 
     /** 下载回退专用：锁定清单里的版本，不受「更新仓库里有更高残缺发行版」影响。 */
@@ -393,7 +407,7 @@ public final class Updater {
             int code = conn.getResponseCode();
             if (code != 200) throw new Exception("HTTP " + code);
             InputStream in = conn.getInputStream();
-            java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
             try {
                 byte[] buf = new byte[4096];
                 int n;

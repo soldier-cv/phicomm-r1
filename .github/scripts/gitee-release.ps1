@@ -1,4 +1,4 @@
-# Gitee 发行版附件同步（Gitee 免费仓库附件总配额 1GB）。
+﻿# Gitee 发行版附件同步（Gitee 免费仓库附件总配额 1GB）。
 #
 # 做四件事，缺一不可：
 #   1. 建/复用当前 tag 的发行版；
@@ -72,6 +72,11 @@ function ApiUrl([string] $path) {
     return "$script:api$path${sep}access_token=$script:token"
 }
 
+function Mask-Secret([string] $text) {
+    if ([string]::IsNullOrEmpty($text) -or [string]::IsNullOrEmpty($script:token)) { return $text }
+    return $text.Replace($script:token, '***')
+}
+
 # 用 -o 落文件 + -w 取状态码：curl 在 HTTP 4xx/5xx 时退出码仍是 0，不能只看退出码。
 function Invoke-Api {
     param(
@@ -88,11 +93,12 @@ function Invoke-Api {
     $body = if (Test-Path $tmp) { Get-Content $tmp -Raw -Encoding UTF8 } else { '' }
     Remove-Item $tmp -Force -ErrorAction SilentlyContinue
     if ($curlExit -ne 0) {
-        throw "curl 失败（退出码 $curlExit）：$($body.Trim())"
+        $detail = Mask-Secret ($(if ($body.Trim()) { $body.Trim() } else { $codeText }))
+        throw "curl 失败（退出码 $curlExit）：$detail"
     }
     $code = 0
     [void][int]::TryParse($codeText, [ref]$code)
-    if ($code -eq 0) { throw "拿不到 HTTP 状态码：$codeText" }
+    if ($code -eq 0) { throw "拿不到 HTTP 状态码：$(Mask-Secret $codeText)" }
     return [pscustomobject]@{ Code = $code; Body = $body }
 }
 

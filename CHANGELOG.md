@@ -5,8 +5,7 @@
 
 ## [Unreleased]
 
-### Fixed
-- 配网应用：Gitee 清单有效时也限时复核 GitHub，避免镜像落后仍高于本机时停在镜像版本；权威源更高版缺清单时记 `blockedVersion`，不把更旧镜像报成已最新。
+## [L2 v0.7.4] - 2026-12-13
 
 ### Changed
 - **闹钟本地识别常见中文时段词**：「晚上九点」「下午3点」「早上八点半」「凌晨1点」等由本地 `applyPeriod()` 直接换算成 24 小时制（晚上9点=21:00），不再依赖模型、更不会识别成 09:00。参考 desk-alarm 的规则但修正其两处缺口（早上12点归零、「中午3点」两版冲突），并覆盖边界：已是 13~23 点保持、晚上12点=0、下午/中午12点=12、无时段词原值。
@@ -22,6 +21,18 @@
   - `get_time` 补上日期（与本地报时一致）；`set_receiver` 的 `on` 统一用 `optBoolean` 解析；提示词写明闹钟三用法。
   - 兜底/占位回复不再写进对话历史，避免留垃圾上下文把模型带偏成「动不动就答不上来」。
 - **1M 默认预算的兼容性**：默认 `max_tokens` 给到 1M（喂饱混元等长上下文模型），但 `requestOnce` 遇 400 会按 98304→8192→2048 阶梯降额重试，低上限模型（如智谱 96K）不会整条链路瘫痪；连通性 `ping` 改用保守的 512，避免误判 Key 失效。
+
+### Version
+- L2 版本 0.7.4（CI 由 `l2-v0.7.4` tag 注入 versionName 0.7.4 / versionCode 704，与本地上机安装包一致）。
+
+## [配网 v0.1.7] - 2026-12-13
+
+### Fixed
+- 配网应用：Gitee 清单有效时限时复核 GitHub（`STALE_PROBE_TIMEOUT_MS = 3000ms` 总预算），避免镜像落后仍高于本机时停在镜像版本；权威源更高版缺清单或清单损坏时记 `blockedVersion`，不把更旧镜像报成已最新。
+- Gitee Release 同步：修正 `sync-phicomm-release.ps1` 调用 `../.github/scripts/gitee-release.ps1` 路径缺 `.`、上传前将 `latest*.json` 内 `platforms.android.url` 改写为 Gitee 附件直链、修复 `Read-EnvFile`（BOM/行尾注释/单引号）与 `GITEE_KEEP_RELEASES` 溢出保护、修复新发 `provision-`/`l2-` tag 遇 404 秒退跳过等待问题，并在 `gitee-release.ps1` 异常日志中对 `GITEE_TOKEN` 脱敏。
+
+### Version
+- 配网 App 版本 0.1.7（CI 由 `provision-v0.1.7` tag 注入 versionName 0.1.7 / versionCode 107）。
 
 ## [配网 v0.1.6] - 2026-12-05
 

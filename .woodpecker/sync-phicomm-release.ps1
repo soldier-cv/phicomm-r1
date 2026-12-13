@@ -1,16 +1,23 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 
 function Read-EnvFile([string] $Path) {
-    if (-not (Test-Path $Path)) { return }
+    if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path $Path)) { return }
     foreach ($line in Get-Content $Path) {
-        $text = $line.Trim()
+        $text = $line.TrimStart([char]0xFEFF).Trim()
         if (-not $text -or $text.StartsWith('#')) { continue }
         if ($text -match '^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {
             $name = $Matches[1]
             $value = $Matches[2].Trim()
-            if (($value.StartsWith("'") -and $value.EndsWith("'")) -or
-                ($value.StartsWith('"') -and $value.EndsWith('"'))) {
-                $value = $value.Substring(1, $value.Length - 2)
+            if ($value.Length -ge 2 -and $value.StartsWith('"')) {
+                if ($value -match '^"((?:[^"\\]|\\.)*)"(?:\s+#.*)?$') {
+                    $value = $Matches[1]
+                }
+            } elseif ($value.Length -ge 2 -and $value.StartsWith("'")) {
+                if ($value -match "^'([^']*)'(?:\s+#.*)?$") {
+                    $value = $Matches[1]
+                }
+            } else {
+                $value = ($value -replace '\s+#.*$', '').Trim()
             }
             [Environment]::SetEnvironmentVariable($name, $value, 'Process')
         }
@@ -64,11 +71,21 @@ while ($true) {
     try {
         $release = Invoke-RestMethod -Uri $releaseUrl -Headers $headers -TimeoutSec 60
     } catch {
-        if ($_.Exception.Response -and $_.Exception.Response.StatusCode.value__ -eq 404) {
-            Write-Host "GitHub 没有 $tag 对应的 Release，跳过同步（不是故障）"
-            exit 0
+        $statusCode = $null
+        if ($_.Exception.Response) {
+            try { $statusCode = [int]$_.Exception.Response.StatusCode } catch {}
         }
-        if ([DateTime]::UtcNow -ge $deadline) { throw }
+        if ([DateTime]::UtcNow -ge $deadline) {
+            if ($statusCode -eq 404) {
+                throw "$tag 在 $waitSeconds 秒内未在 GitHub 创建 Release"
+            }
+            throw
+        }
+        if ($statusCode -eq 404) {
+            Write-Host "$tag 的 GitHub Release 尚未创建，15 秒后重试"
+        } else {
+            Write-Host "查询 GitHub Release 临时失败（$($_.Exception.Message)），15 秒后重试"
+        }
         Start-Sleep -Seconds 15
         continue
     }
@@ -102,16 +119,30 @@ try {
     }
 
     $manifestPath = Join-Path $tmp $manifestName
-    $apkPath = Join-Path $tmp $apkAssets[0].name
-    # 保留版本数从 gitee.env 读取（Read-EnvFile 已加载），默认 5；非法值回落 5，避免误清历史
+    $apkName = [string]$apkAssets[0].name
+    $apkPath = Join-Path $tmp $apkName
+    # GitHub Release 上的 latest*.json 指向 github.com，同步到 Gitee 前必须改写为 Gitee 附件直链
+    $giteeApkUrl = "https://gitee.com/$owner/$giteeRepo/releases/download/$([uri]::EscapeDataString($tag))/$([uri]::EscapeDataString($apkName))"
+    $manifestObj = Get-Content -Path $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if (-not $manifestObj.platforms -or -not $manifestObj.platforms.android) {
+        throw "清单 $manifestName 缺少 platforms.android 字段，拒绝同步到 Gitee"
+    }
+    $manifestObj.platforms.android.url = $giteeApkUrl
+    $manifestJson = ($manifestObj | ConvertTo-Json -Depth 5) + "`n"
+    [System.IO.File]::WriteAllText($manifestPath, $manifestJson, [System.Text.UTF8Encoding]::new($false))
+
+    # 保留版本数从 gitee.env 读取（Read-EnvFile 已加载），默认 5；非法值或溢出回落 5，避免误清历史
     $keep = 5
-    if ($env:GITEE_KEEP_RELEASES -match '^\d+$' -and [int]$env:GITEE_KEEP_RELEASES -gt 0) {
-        $keep = [int]$env:GITEE_KEEP_RELEASES
+    $parsedKeep = 0
+    if (-not [string]::IsNullOrWhiteSpace($env:GITEE_KEEP_RELEASES) -and
+        [int]::TryParse($env:GITEE_KEEP_RELEASES.Trim(), [ref]$parsedKeep) -and
+        $parsedKeep -gt 0) {
+        $keep = $parsedKeep
     } else {
         Write-Host "GITEE_KEEP_RELEASES 未配置或非法（值='$env:GITEE_KEEP_RELEASES'），使用默认 5"
     }
     Write-Host "本产品线（前缀 $prefix）保留最近 $keep 个版本"
-    & (Join-Path $PSScriptRoot '../github/scripts/gitee-release.ps1') `
+    & (Join-Path $PSScriptRoot '../.github/scripts/gitee-release.ps1') `
         -Owner $owner -Repo $giteeRepo -Tag $tag -TagPrefixes $prefix `
         -ReleaseName $releaseName -Body ([string]$release.body) `
         -ManifestPath $manifestPath -ManifestName $manifestName `
