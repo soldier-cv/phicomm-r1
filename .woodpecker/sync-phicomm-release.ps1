@@ -5,7 +5,7 @@ function Read-EnvFile([string] $Path) {
     foreach ($line in Get-Content $Path) {
         $text = $line.Trim()
         if (-not $text -or $text.StartsWith('#')) { continue }
-        if ($text -match '^export\s+([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {
+        if ($text -match '^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {
             $name = $Matches[1]
             $value = $Matches[2].Trim()
             if (($value.StartsWith("'") -and $value.EndsWith("'")) -or
