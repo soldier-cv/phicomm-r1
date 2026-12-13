@@ -24,6 +24,7 @@ public final class UpdaterCoreTest {
         testManifestTagConsistency();
         testFileVerification();
         testStaleCacheIsNotReused();
+        testPreferAuthoritativeManifest();
         System.out.println("UpdaterCoreTest: OK (" + checks + " checks)");
     }
 
@@ -210,6 +211,62 @@ public final class UpdaterCoreTest {
         check(!UpdaterCore.isDownloadedFor(old, "0.4.0", "r1provision-"), "版本号不同即不匹配");
         deleteTree(dir);
     }
+
+
+    /**
+     * 镜像有效但可能落后：必须限时对照权威源。
+     * current=1.0.0 / Gitee=1.0.0 / GitHub=1.1.0 → 应选 1.1.0。
+     */
+    private static void testPreferAuthoritativeManifest() throws Exception {
+        String gitee100 = "{"
+                + "\"version\":\"1.0.0\","
+                + "\"notes\":\"gitee\","
+                + "\"url\":\"https://gitee.com/huaxudong/phicomm-r1/releases/download/provision-v1.0.0/r1provision-v1.0.0.apk\","
+                + "\"size\":100,"
+                + "\"sha256\":\"abc\"}";
+        String github110 = "{"
+                + "\"version\":\"1.1.0\","
+                + "\"notes\":\"github\","
+                + "\"url\":\"https://github.com/soldier-cv/phicomm-r1/releases/download/provision-v1.1.0/r1provision-v1.1.0.apk\","
+                + "\"size\":110,"
+                + "\"sha256\":\"def\"}";
+        String gitee120 = "{"
+                + "\"version\":\"1.2.0\","
+                + "\"notes\":\"gitee-ahead\","
+                + "\"url\":\"https://gitee.com/huaxudong/phicomm-r1/releases/download/provision-v1.2.0/r1provision-v1.2.0.apk\","
+                + "\"size\":120,"
+                + "\"sha256\":\"ghi\"}";
+
+        String[] pick = UpdaterCore.preferAuthoritativeManifest(gitee100, github110, null, false);
+        check(pick[0] != null && pick[0].contains("1.1.0"), "镜像=本机时采用更高的 GitHub 清单");
+        check(pick[1] == null, "选中清单时不应带 blocked");
+
+        pick = UpdaterCore.preferAuthoritativeManifest(gitee100, github110, null, false);
+        check(UpdaterCore.compareVersion(
+                UpdaterCore.parseManifest(pick[0]).version, "1.0.0") > 0,
+                "镜像高于本机但仍落后权威源时不该停在镜像");
+
+        pick = UpdaterCore.preferAuthoritativeManifest(gitee120, github110, null, false);
+        check(pick[0] != null && pick[0].contains("1.2.0"), "镜像版本更高时保留镜像");
+
+        pick = UpdaterCore.preferAuthoritativeManifest(gitee100, null, null, true);
+        check(pick[0] != null && pick[0].contains("1.0.0"), "权威源超时维持镜像");
+        check(pick[1] == null, "超时时不伪造 blocked");
+
+        pick = UpdaterCore.preferAuthoritativeManifest(gitee100, null, "1.1.0", false);
+        check(pick[0] == null, "权威源已知更高版缺清单时不把旧镜像报最新");
+        check("1.1.0".equals(pick[1]), "记录 blockedVersion=1.1.0");
+
+        pick = UpdaterCore.preferAuthoritativeManifest(null, github110, null, false);
+        check(pick[0] != null && pick[0].contains("1.1.0"), "镜像空时直接用权威清单");
+
+        String mixed = "["
+                + "{\"id\":1,\"tag_name\":\"l2-v9.9.9\",\"prerelease\":false},"
+                + "{\"id\":2,\"tag_name\":\"provision-v1.0.0\",\"prerelease\":false}]";
+        check("1.0.0".equals(UpdaterCore.highestTagVersion(mixed, "provision-")),
+                "混入更高 L2 Tag 不影响配网最高版");
+    }
+
 
     // ---------- 辅助 ----------
 

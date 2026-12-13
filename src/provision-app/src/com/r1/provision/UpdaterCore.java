@@ -183,6 +183,62 @@ final class UpdaterCore {
     }
 
     /**
+     * Gitee 已拿到有效清单后，如何对待 GitHub 复核结果。
+     *
+     * <p>规则（与 app-update / release-sources 对齐）：
+     * <ul>
+     *   <li>复核拿到更高版本清单 → 采用权威源；</li>
+     *   <li>复核失败（超时/不可达）→ 维持镜像清单，不能凭空提示有新版；</li>
+     *   <li>权威源最高版已知但缺清单，且高于镜像清单版本 → 记为 blocked，
+     *       不得把更旧的镜像清单报成「已最新」。</li>
+     * </ul>
+     *
+     * @return length-2 array: [jsonOrNull, blockedVersionOrNull]
+     */
+    static String[] preferAuthoritativeManifest(
+            String mirrorJson,
+            String authoritativeJson,
+            String authoritativeBlocked,
+            boolean authoritativeUnreachable) {
+        if (mirrorJson == null || mirrorJson.trim().isEmpty()) {
+            if (authoritativeJson != null && !authoritativeJson.trim().isEmpty()) {
+                return new String[] { authoritativeJson, null };
+            }
+            return new String[] { null, authoritativeBlocked };
+        }
+        String mirrorVersion;
+        try {
+            mirrorVersion = parseManifest(mirrorJson).version;
+        } catch (Exception e) {
+            mirrorVersion = "";
+        }
+
+        if (authoritativeJson != null && !authoritativeJson.trim().isEmpty()) {
+            try {
+                String authVersion = parseManifest(authoritativeJson).version;
+                if (!authVersion.isEmpty()
+                        && compareVersion(authVersion, mirrorVersion) > 0) {
+                    return new String[] { authoritativeJson, null };
+                }
+            } catch (Exception ignored) {
+                // 权威清单坏了：维持镜像
+            }
+            return new String[] { mirrorJson, null };
+        }
+
+        if (authoritativeUnreachable) {
+            return new String[] { mirrorJson, null };
+        }
+
+        if (authoritativeBlocked != null && !authoritativeBlocked.trim().isEmpty()
+                && compareVersion(authoritativeBlocked, mirrorVersion) > 0) {
+            return new String[] { null, authoritativeBlocked };
+        }
+
+        return new String[] { mirrorJson, null };
+    }
+
+    /**
      * 最新发行版的 tag 与清单版本必须一致，避免「v0.4.0 的发行版挂着 0.3.0 的清单」
      * 把用户静默降级到旧版本。
      */

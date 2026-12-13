@@ -223,26 +223,56 @@ public final class Updater {
 
     private static ManifestResult fetchManifest() {
         ManifestResult out = new ManifestResult();
+        ManifestResult gitee = null;
         // 1) Gitee：按 tag 版本号挑最新发行版（不依赖 /releases/latest 的「最后更新」语义）
         try {
-            ManifestResult gitee = fetchGiteeManifest();
-            if (gitee.json != null) return gitee;
-            out.blockedVersion = gitee.blockedVersion;
-        } catch (Exception ignored) {
-        }
-        // 2) GitHub：按 tag 版本号挑配网发行版（/releases/latest 是仓库级的，会被 L2 顶掉）
-        try {
-            ManifestResult github = fetchGithubManifestResult();
-            if (github.json != null) {
-                if (out.blockedVersion == null) return github;
-                // Gitee 最新版清单缺失时，只有 GitHub 也拿到同版本清单才接受；
-                // 版本更低的清单不能拿来用，否则会静默退到旧版本。
-                String ghVersion = UpdaterCore.parseManifest(github.json).version;
-                if (UpdaterCore.compareVersion(ghVersion, out.blockedVersion) >= 0) return github;
-            } else if (out.blockedVersion == null) {
-                out.blockedVersion = github.blockedVersion;
+            gitee = fetchGiteeManifest();
+            if (gitee.json == null) {
+                out.blockedVersion = gitee.blockedVersion;
             }
         } catch (Exception ignored) {
+            gitee = null;
+        }
+
+        // 2) GitHub：Gitee 有效时也限时复核（镜像可能落后但仍高于本机）；
+        //    Gitee 失败时作为主通道。/releases/latest 是仓库级的，会被 L2 顶掉，
+        //    所以按 provision- tag 版本挑。
+        boolean probeUnreachable = false;
+        ManifestResult github = null;
+        try {
+            // 镜像已有清单时用更短超时：只用来证伪「已最新 / 镜像就是最高」
+            int timeout = (gitee != null && gitee.json != null) ? STALE_PROBE_TIMEOUT_MS : TIMEOUT_MS;
+            github = fetchGithubManifestResult(timeout);
+        } catch (Exception e) {
+            probeUnreachable = true;
+            github = null;
+        }
+
+        if (gitee != null && gitee.json != null) {
+            String[] chosen = UpdaterCore.preferAuthoritativeManifest(
+                    gitee.json,
+                    github == null ? null : github.json,
+                    github == null ? null : github.blockedVersion,
+                    probeUnreachable || github == null);
+            out.json = chosen[0];
+            out.blockedVersion = chosen[1];
+            return out;
+        }
+
+        if (github != null && github.json != null) {
+            if (out.blockedVersion == null) return github;
+            // Gitee 最新版清单缺失时，只有 GitHub 也拿到同版本或更高清单才接受；
+            // 版本更低的清单不能拿来用，否则会静默退到旧版本。
+            try {
+                String ghVersion = UpdaterCore.parseManifest(github.json).version;
+                if (UpdaterCore.compareVersion(ghVersion, out.blockedVersion) >= 0) return github;
+            } catch (Exception ignored) {
+            }
+            return out;
+        }
+
+        if (out.blockedVersion == null && github != null) {
+            out.blockedVersion = github.blockedVersion;
         }
         return out;
     }
@@ -278,8 +308,12 @@ public final class Updater {
     }
 
     private static ManifestResult fetchGithubManifestResult() throws Exception {
+        return fetchGithubManifestResult(TIMEOUT_MS);
+    }
+
+    private static ManifestResult fetchGithubManifestResult(int timeoutMs) throws Exception {
         ManifestResult r = new ManifestResult();
-        String list = httpGet(GITHUB_API + "/releases?per_page=100");
+        String list = httpGet(GITHUB_API + "/releases?per_page=100", timeoutMs);
         String highest = UpdaterCore.highestTagVersion(list, TAG_PREFIX);
         if (highest == null) return r;
         String url = UpdaterCore.findReleaseAssetUrl(list, TAG_PREFIX, MANIFEST_NAME, 1);
@@ -287,7 +321,7 @@ public final class Updater {
             r.blockedVersion = highest;
             return r;
         }
-        String json = httpGet(url);
+        String json = httpGet(url, timeoutMs);
         if (!UpdaterCore.manifestMatchesTag(
                 UpdaterCore.parseManifest(json).version, highest)) {
             r.blockedVersion = highest;
@@ -345,10 +379,14 @@ public final class Updater {
     // ---------- HTTP ----------
 
     private static String httpGet(String url) throws Exception {
+        return httpGet(url, TIMEOUT_MS);
+    }
+
+    private static String httpGet(String url, int timeoutMs) throws Exception {
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
         try {
-            conn.setConnectTimeout(TIMEOUT_MS);
-            conn.setReadTimeout(TIMEOUT_MS);
+            conn.setConnectTimeout(timeoutMs);
+            conn.setReadTimeout(timeoutMs);
             conn.setInstanceFollowRedirects(true);
             conn.setRequestProperty("Accept", "application/json");
             conn.setRequestProperty("User-Agent", "r1provision-updater");
