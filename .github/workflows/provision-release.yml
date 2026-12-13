@@ -178,6 +178,7 @@ jobs:
           }
 
       - name: Stage release files
+        id: stage
         if: ${{ github.ref_type == 'tag' }}
         shell: pwsh
         run: |
@@ -213,6 +214,9 @@ jobs:
           $obj | ConvertTo-Json -Depth 5 | Out-File -Path publish/latest.json -Encoding utf8NoBOM
           $obj.platforms.android.url = $giteeUrl
           $obj | ConvertTo-Json -Depth 5 | Out-File -Path publish/latest-gitee.json -Encoding utf8NoBOM
+          # GitHub Release 说明与清单 notes 同源，避免 Release 只有自动摘要、没有本次变更说明。
+          $notes | Out-File -FilePath publish/RELEASE_NOTES.md -Encoding utf8NoBOM
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "notes-path=publish/RELEASE_NOTES.md"
           Write-Host "sha256=$sha size=$size"
           Get-Content publish/latest.json
 
@@ -231,6 +235,7 @@ jobs:
           files: |
             publish/r1provision-v${{ steps.ver.outputs.version }}.apk
             publish/latest.json
+          body_path: ${{ steps.stage.outputs.notes-path }}
           fail_on_unmatched_files: true
           draft: false
           prerelease: false
