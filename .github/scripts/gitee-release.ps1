@@ -140,12 +140,15 @@ function Ensure-Release {
         Log "  [DryRun] 将创建/复用发行版 $Tag"
         return [pscustomobject]@{ id = 0; tag_name = $Tag }
     }
+    # Gitee 强制要求 Release 描述非空；GitHub 侧 Release 常无 body（如 provision-v0.1.7），
+    # 直接透传空串会得到 400「发行版的描述不能为空」。空 body 时用发行版名兜底。
+    $bodyText = if ([string]::IsNullOrWhiteSpace($Body)) { "$ReleaseName ($Tag)" } else { $Body }
     $resp = Invoke-Api POST '/releases' -Form @(
         '-F', "access_token=$script:token",
         '-F', "tag_name=$Tag",
         '-F', 'target_commitish=main',
         '-F', "name=$ReleaseName",
-        '-F', "body=$Body",
+        '-F', "body=$bodyText",
         '-F', 'prerelease=false'
     )
     $created = if ($resp.Code -ge 200 -and $resp.Code -lt 300) { ConvertFrom-JsonSafe $resp.Body } else { $null }
