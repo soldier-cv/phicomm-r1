@@ -108,7 +108,7 @@ L1 桥层 com.phicomm.speaker.device（Janus 顶替原厂包）：原厂唤醒/�
 | **8686** | L2 | HTTP + REST 控制台，唯一对外入口；静态页面公开，令牌由用户设置后强制校验 |
 | 5555 | adbd | 调试用，极易假死；部署不依赖它 |
 | 8710 | 自建 ASR 识别服务 | 旧的裸 WAV 通路；当前主用整合网关 8720 |
-| **8720** | 自建整合 ASR 网关 | 当前主通道：`POST /v1/asr/transcribe`（multipart `file` + `X-API-Key`）；`GET /usage` 读用量不计费；`Config.asrUrl` 默认 `http://192.168.1.100:8720`（示例，按实际网关修改） |
+| **8720** | 自建整合 ASR 网关 | 当前主通道：`POST /v1/asr/transcribe`（multipart `file` + `X-API-Key`）；`GET /usage` 读用量不计费；`Config.asrUrl` 默认 `http://192.168.1.100:8720`（示例，按实际网关修改）；网关已开源：[soldier-cv/asr-gateway](https://github.com/soldier-cv/asr-gateway) |
 | 5002/tcp | 原厂 Shairport | AirPlay 接收端；不是 7000 |
 | 5353/udp、1900/udp | 系统 | mDNS / SSDP（DLNA 发现） |
 

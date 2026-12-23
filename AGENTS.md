@@ -17,7 +17,7 @@
   - 原厂包路径：`/system/app/Unisound/`（底包只读，禁止修改）。
 - **依赖真源**：
   - 麦克风与硬件桥：L1 Janus 桥接包（顶替原厂 `com.phicomm.speaker.device`）。
-  - 语音识别 ASR：自建 ASR 语音识别网关（默认端口 8710，如 `http://<网关IP>:8710`），原厂云知声云端已下线。
+  - 语音识别 ASR：自建 ASR 语音识别网关（默认端口 8720，如 `http://<网关IP>:8720`），原厂云知声云端已下线。该网关已开源：[soldier-cv/asr-gateway](https://github.com/soldier-cv/asr-gateway)，调用方对接见 [docs/INTEGRATION.md](https://github.com/soldier-cv/asr-gateway/blob/main/docs/INTEGRATION.md)。
   - 天气服务：和风专属 Host 优先，`wttr.in` HTTP 免 Key 兜底。
   - 控制台资源：静态页面位于 `src/web/`，构建后自动打包进 L2 APK assets。
 - **生产入口**：

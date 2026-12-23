@@ -76,7 +76,7 @@ Web 控制台有两套外观（黑金暗色 / 清透轻拟态），同一份 DOM
 | 自建曲库 | 音乐 → 云音乐 → 自建曲库 | 否 | 填服务地址与令牌后可直接浏览全量曲库 |
 | 访问令牌 | 设置 → 安全 | 否 | 设置后 `/api/**` 强制校验，可用 `?token=` 传入 |
 
-ASR 网关接入步骤：在网关控制台发放带 `short` scope 的令牌 → 在本项目设置页填地址/令牌 → 点「查看网关用量」验证连通 → 点「上传 WAV 识别测试」验证转写。网关侧接口见兄弟仓库 `../asr-gateway/docs/INTEGRATION.md`，本项目契约见 `src/docs/22-call-chains.md`。
+ASR 网关接入步骤：在网关控制台发放带 `short` scope 的令牌 → 在本项目设置页填地址/令牌 → 点「查看网关用量」验证连通 → 点「上传 WAV 识别测试」验证转写。该网关已开源：[soldier-cv/asr-gateway](https://github.com/soldier-cv/asr-gateway)（多厂商 ASR 网关，默认端口 `8720`），网关侧接口见 [docs/INTEGRATION.md](https://github.com/soldier-cv/asr-gateway/blob/main/docs/INTEGRATION.md)，本项目契约见 `src/docs/22-call-chains.md`。
 
 ## 工具与运维
 
