@@ -85,8 +85,10 @@ org/antlr/antlr-runtime/3.5.2/antlr-runtime-3.5.2.jar
 > 设备端安装（push + 设备端 `pm install`）与回退的运维步骤见 [`src/docs/01-architecture.md`](../docs/01-architecture.md) §5.7 和 [`src/docs/20-device-ops.md`](../docs/20-device-ops.md) §3。
 
 ```powershell
-# 安装（会覆盖系统应用，因为签名一致）
-adb install -r src\l1\build\r1brain-l1.apk
+# 安装（禁止 adb install；会覆盖系统应用，因为签名一致）
+adb -s <IP>:5555 push src\l1\build\r1brain-l1.apk /data/local/tmp/r1brain-l1.apk
+adb -s <IP>:5555 shell "cd /data/local/tmp && nohup sh -c 'pm install -r /data/local/tmp/r1brain-l1.apk > l1.log 2>&1' >/dev/null 2>&1 &"
+# 等待约 45 秒后：adb -s <IP>:5555 shell "cat /data/local/tmp/l1.log"  期望 Success
 
 # 回退到原厂（卸载 data 分区覆盖版，系统自动回落 /system/app/Unisound）
 adb shell pm uninstall com.phicomm.speaker.device
