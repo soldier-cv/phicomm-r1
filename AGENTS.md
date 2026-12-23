@@ -13,7 +13,7 @@
 - **端口事实**：L2 内嵌轻量 HTTP 服务端口 `8686`（提供 REST API 与 Web 控制台）；设备调试 adbd 端口 `5555`。
 - **路径与文件**：
   - L2 应用包名：`com.r1.brain`，数据目录 `/data/data/com.r1.brain/`。
-  - 本地配置存储：`/data/data/com.r1.brain/shared_prefs/r1_config.xml`。
+  - 本地配置存储：`/data/data/com.r1.brain/shared_prefs/r1brain.xml`。
   - 原厂包路径：`/system/app/Unisound/`（底包只读，禁止修改）。
 - **依赖真源**：
   - 麦克风与硬件桥：L1 Janus 桥接包（顶替原厂 `com.phicomm.speaker.device`）。
@@ -53,7 +53,7 @@
   ```
 - **L2 APK 编译（PowerShell 环境）**：
   ```powershell
-  pwsh -NoProfile -ExecutionPolicy Bypass -File .\l2-app\build.ps1
+  pwsh -NoProfile -ExecutionPolicy Bypass -File .\src\l2-app\build.ps1
   ```
   产物：`src/l2-app/build/r1brain.apk`（约 260KB），自动同步到 `一键安装包/apps/r1brain.apk`。
 - **真机冒烟验证（每次部署后）**：

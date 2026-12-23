@@ -17,8 +17,7 @@ description: 斐讯 R1 音箱改造项目的开发手册，覆盖 L1（原厂包
 
 ### 0.1 证据优先级
 
-原始数据 > 日志结论 > 文档结论 > 代码推断。分级的定义在 `AGENTS.md`「证据分级」，
-这里只强调一句：**文档里没有日期和命令的「结论」当假设看**。
+原始数据 > 日志结论 > 文档结论 > 代码推断。这里强调一句：**文档里没有日期和命令的「结论」当假设看**。
 曾经那句「缓冲天然是单声道」就是推断，照着写出来的 tee 把双声道交织当单声道，
 SenseVoice 只听到「悟空悟空」。
 
@@ -48,7 +47,7 @@ L2 明明拿到了 235244 字节、时长「5.25 秒」，也都上传成功，
 
 ### 0.4 改架构前先看「已废弃通道」
 
-`AGENTS.md` 里有一张「已废弃通道」表。**`asrv3.hivoice.cn` 的识别服务其实还活着**
+**`asrv3.hivoice.cn` 的识别服务其实还活着**
 （2026-11-03 实测会返回正确文本），但这不代表可以回退到原厂通道——
 那是产品决策，不是技术发现。发现自己「顺手修好了但绕过了既有设计」时：
 先停下、把证据摆出来、问一句，不要自己拍板改方向。
@@ -91,15 +90,15 @@ L1 打包成本极高（30MB 推送约 100 秒 + 安装 45 秒），**能放 L2 
 
 ```powershell
 # 1) 只改 Java 时
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\l2-app\build.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\src\l2-app\build.ps1
 # 2) 改了 src/web/ 时（build.ps1 会顺带跑页面构建，但单独跑能更快发现问题）
 node src/web/build-pages.js
 node src/web/verify-pages.js
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\l2-app\build.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\src\l2-app\build.ps1
 
 # 3) 装到设备（先停进程，否则可能装了没换）
 adb -s <IP>:5555 shell "am force-stop com.r1.brain"
-adb -s <IP>:5555 push .\l2-app\build\r1brain.apk /data/local/tmp/r1brain.apk
+adb -s <IP>:5555 push .\src\l2-app\build\r1brain.apk /data/local/tmp/r1brain.apk
 adb -s <IP>:5555 shell "cd /data/local/tmp && nohup sh -c 'pm install -r /data/local/tmp/r1brain.apk > i.log 2>&1' >/dev/null 2>&1 &"
 # 等 15 秒
 adb -s <IP>:5555 shell "cat /data/local/tmp/i.log"    # 期望最后一行 Success
@@ -111,11 +110,11 @@ adb -s <IP>:5555 shell "am startservice -n com.r1.brain/.MainService"
 ### 3.2 改 L1（桥协议 / 灯环）
 
 ```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\l1\build.ps1   # 末尾五项自检必须全 ok
-adb -s <IP>:5555 push .\l1\build\r1brain-l1.apk /data/local/tmp/r1brain-l1.apk
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\src\l1\build.ps1   # 末尾五项自检必须全 ok
+adb -s <IP>:5555 push .\src\l1\build\r1brain-l1.apk /data/local/tmp/r1brain-l1.apk
 adb -s <IP>:5555 shell "cd /data/local/tmp && nohup sh -c 'pm install -r /data/local/tmp/r1brain-l1.apk > l1.log 2>&1' >/dev/null 2>&1 &"
 # 等 50 秒；然后确认桥活着
-adb -s <IP>:5555 logcat -d -s R1BRIDGE:V      # 期望 L1 bridge ready, ver=2 + cmd receiver registered
+adb -s <IP>:5555 logcat -d -s R1BRIDGE:V      # 期望 L1 bridge ready, ver=4 + cmd receiver registered
 ```
 
 改 L1 必须同步改 `src/docs/01-architecture.md` 的协议表与 L2 的 `BridgeProtocol`（两边值逐字一致）。
@@ -225,7 +224,7 @@ Invoke-WebRequest "$base/api/v1/weather?city=杭州"
 | 灯环点了没反应 | `/api/v1/l1/light` 返回的 `l1` | L1 不在线，或 `Bridge` 的反射方法名与原厂不一致 |
 | 每句话都回「我没听清」 | `/api/v1/logs` 找 `EACCES` | L1 录音文件权限没放开（跨 UID），见 `src/docs/22-call-chains.md` 的 ASR 章节 |
 | 识别成「嗯嗯」「悟空悟空」这类无关内容 | 按 §9 把 wav 拉下来看时长/声道 | **双声道交织被当单声道写盘**，用 §9.2 的判据确认 |
-| 日志里证据总被冲掉 | `/api/v1/logs` 环形缓冲只有 50 条 | 「压制原厂播报」心跳每 2 分钟一条；复现后**立刻**截图/保存，别等 |
+| 日志里证据总被冲掉 | `/api/v1/logs` 读的是系统 logcat 环形缓冲，默认只返回 200 行（`?lines=` 最多 400） | 「压制原厂播报」心跳每 2 分钟一条；复现后**立刻**截图/保存，别等 |
 | 点歌播报「正在为你播放」但没声音 | `logcat` 找 `NuCachedSource2: source returned error -1` | mediaserver 拉不动网易云 CDN；已由 `MusicRelay` 中转到 127.0.0.1 播放（见 `src/docs/22-call-chains.md` 音乐章节） |
 | 闹钟只念备注、不念天气 | `/api/v1/config` 里闹钟的 `action` | 缺 `action=weather`；网页端新增闹钟要选「天气」 |
 | 闹钟天气总是「当前网络较忙」 | `logcat` 找 `NetworkOnMainThreadException` | 天气查询必须在后台线程（`AlarmScheduler` 已改） |

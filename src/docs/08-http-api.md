@@ -105,7 +105,7 @@
 
 | 方法 | 路径 | 请求 | 响应 |
 |---|---|---|---|
-| GET | `/status` | — | `{ok,online,version,hardware,deviceModel,androidRelease,ip,serverTime,timezone,btSupported,btEnabled,btName,receivers,btDiscoverable,uptimeMs,memFreeKb,memTotalKb,pid,tts,ttsConfigured,autoSpeak,l1,l1Version,port,authRequired,model,echoMode,volume,volumeMax,volumePct}` |
+| GET | `/status` | — | `{ok,online,version,hardware,deviceModel,androidRelease,ip,serverTime,timezone,btSupported,btEnabled,btName,receivers,playback,btDiscoverable,uptimeMs,memFreeKb,memTotalKb,pid,tts,ttsConfigured,autoSpeak,l1,l1Version,port,authRequired,model,echoMode,volume,volumeMax,volumePct}` |
 | GET / DELETE | `/history` | DELETE 清空 | `{ok,history:[…最近 50 条]}` |
 | POST | `/chat` | `{text,source?}` | `{ok,reply,costMs,model,engine,echoMode,time}`；`engine=local\|echo\|llm`，`model` 本地命中显示 **本地意图**、echo 显示「回显模式」、否则配置模型名；`source` 缺省「Web 控制台」且 ≤ 40 字 |
 | GET | `/config` | — | `Config.toJson(false)`，见「配置字段」 |
@@ -158,7 +158,7 @@
 
 ## 配置字段
 
-- `GET /api/v1/config` 返回（`Config.toJson(false)`）：`ok, llmProvider, baseUrl, model, systemPrompt, temperature, maxTokens, reasoningEffort, echoMode, ttsEngine, asrEngine, asrUrl, hasAsrToken, ttsUrl, ttsModel, ttsVoice, ttsSpeed, autoSpeak, continuousChat, llmTools, castEnabled, airplayEnabled, bluetoothEnabled, reclaimAirskill, earlyEndpoint, haUrl, weatherCity, weatherHost, weatherAuth, weatherJwtIss, weatherJwtProjectId, weatherJwtKeyId, weatherJwtPub, songloftUrl, musicProviders, lightEffect, alarms, weatherJwtKey`，以及掩码位 `hasKey, hasTtsKey, hasHaToken, hasWeatherKey, hasWeatherJwtKey, hasNeteaseCookie, hasQQCookie, hasSongloftToken`。
+- `GET /api/v1/config` 返回（`Config.toJson(false)`）：`ok, llmProvider, baseUrl, model, systemPrompt, temperature, maxTokens, reasoningEffort, echoMode, ttsEngine, ttsActive, ttsProfiles, asrEngine, asrActive, asrProfiles, asrUrl, hasAsrToken, ttsUrl, ttsModel, ttsVoice, ttsSpeed, autoSpeak, continuousChat, llmTools, castEnabled, airplayEnabled, bluetoothEnabled, reclaimAirskill, earlyEndpoint, haUrl, weatherCity, weatherHost, weatherAuth, weatherJwtIss, weatherJwtProjectId, weatherJwtKeyId, weatherJwtPub, songloftUrl, musicProviders, lightEffect, alarms, weatherJwtKey`，以及掩码位 `hasKey, hasTtsKey, hasHaToken, hasWeatherKey, hasWeatherJwtKey, hasNeteaseCookie, hasQQCookie, hasSongloftToken`。
 - `GET /api/v1/config/export` 额外带明文：`apiKey, ttsKey, haToken, weatherKey, neteaseCookie, qqCookie, songloftToken`。
 - `POST /api/v1/config` / `/config/import` 接受上述字段；密钥收到 `***` 跳过，`token` 不走配置接口（只用 `/api/v1/token` 修改）。
 

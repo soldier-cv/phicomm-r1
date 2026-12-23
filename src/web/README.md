@@ -39,7 +39,7 @@ node src\web\verify-pages.js    # 检查 id 引用、重复 id、本地资源、
 或者：
 
 ```powershell
-cd web
+cd src/web
 npm run build
 npm run check
 ```

@@ -2,14 +2,14 @@
 
 > 唯一权威操作手册。每条命令后附期望输出——照做能对上即为正确。
 > 原则：本地/构建期能发现的问题绝不留到设备；上机只查必须上机才能看到的东西。
-> 安全红线见 `AGENTS.md` §2，开工/收工见 `AGENTS.md` §10。本文只保留可执行事实。
+> 安全红线见 `AGENTS.md` §2，开工/收工命令见本文 §10 与 `AGENTS.md` §3。本文只保留可执行事实。
 
 ## 0. 环境与路径事实
 
 | 项 | 值 |
 |---|---|
 | 硬件 / 系统 | RK3229，armv7；Android 5.1.1（API 22），内存 512MB，可用约 10~25MB |
-| L2 业务 App | `com.r1.brain`，数据 `/data/data/com.r1.brain/`，配置 `shared_prefs/r1_config.xml` |
+| L2 业务 App | `com.r1.brain`，数据 `/data/data/com.r1.brain/`，配置 `shared_prefs/r1brain.xml` |
 | 端口 | L2 HTTP/控制台 `8686`；adbd 调试 `5555` |
 | 控制台 | 桌面 `http://<IP>:8686/desktop/home.html`；移动 `http://<IP>:8686/mobile/home.html` |
 | 原厂底包 | `/system/app/Unisound/Unisound.apk`（只读，禁止修改） |
@@ -42,7 +42,7 @@ adb connect <IP>:5555
 adb devices                      # 期望：<IP>:5555    device
 ```
 
-IP 由 DHCP 分配会变；找不到就按 MAC 查路由器，或扫 8686 端口（§8.3）。
+IP 由 DHCP 分配会变；找不到就按 MAC 查路由器，或扫 8686 端口（§8「IP 变了」）。
 
 安装 L2：
 
@@ -67,7 +67,7 @@ adb -s <IP>:5555 shell "am start -n com.phicomm.speaker.device/.ui.MainActivity"
 
 再确认 `R1BRIDGE` 出现 `engine attached:` 且 `/api/v1/status` 返回 `l1:true`。
 
-> 链路抖动/跨网段大文件传不动时用分片重传：`pwsh -File .\tools\upload-apk.ps1 -Apk .\l1\build\r1brain-l1.apk -Target <IP> -Token <控制台令牌>`（1MB 分块、每块重试）；L1 另有 `src/l1/tools/deploy.ps1`（4MB 分片 + 设备端 md5 校验）。
+> 链路抖动/跨网段大文件传不动时用分片重传：`pwsh -File .\src\tools\upload-apk.ps1 -Apk .\src\l1\build\r1brain-l1.apk -Target <IP> -Token <控制台令牌>`（1MB 分块、每块重试）；L1 另有 `src/l1/tools/deploy.ps1`（4MB 分片 + 设备端 md5 校验）。
 
 ### 1.3 构建
 
@@ -75,8 +75,8 @@ adb -s <IP>:5555 shell "am start -n com.phicomm.speaker.device/.ui.MainActivity"
 node src/web/build-pages.js                                       # 8 页 + CSS，同步至 src/l2-app/assets
 node src/web/verify-pages.js
 node src/web/verify-css.js
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\l2-app\build.ps1
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\l1\build.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\src\l2-app\build.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\src\l1\build.ps1
 ```
 
 L2 流水线：`javac → d8 → aapt2 link → 资源条目名规范化 → 塞 classes.dex → zipalign → apksigner`。期望末尾：
@@ -172,7 +172,7 @@ adb -s <IP>:5555 shell reboot
 - [ ] `curl -s http://<IP>:8686/api/v1/status` 返回 `"ok":true`、`"l1":true`（装了 L1 才有）
 - [ ] `curl -sI http://<IP>:8686/favicon.ico` 返回 200
 - [ ] `http://<IP>:8686/desktop/home.html` 返回 200
-- [ ] `logcat -d -s R1BRIDGE:V` 有 `L1 bridge ready, ver=2`
+- [ ] `logcat -d -s R1BRIDGE:V` 有 `L1 bridge ready, ver=4`
 - [ ] `logcat -d` 无 `FATAL EXCEPTION`
 - [ ] 说「小讯小讯」有唤醒反应
 - [ ] 配好大模型后输入文字能得回复
@@ -251,7 +251,7 @@ Invoke-WebRequest "$base/api/v1/l1/light?mode=loading"
 
 ```powershell
 adb -s <IP>:5555 logcat -d | Select-String "FATAL EXCEPTION"     # 期望 0
-adb -s <IP>:5555 logcat -d -s R1BRIDGE:V                          # L1 bridge ready, ver=2
+adb -s <IP>:5555 logcat -d -s R1BRIDGE:V                          # L1 bridge ready, ver=4
 adb -s <IP>:5555 shell "ls -l /data/app/com.r1.brain-*/base.apk"  # 时间戳是刚才
 ```
 
@@ -286,7 +286,7 @@ adb -s <IP>:5555 shell "ls -l /data/app/com.r1.brain-*/base.apk"  # 时间戳是
 **adb 连不上 / adbd 挂死**：`failed to connect`、`device offline`，但 5555 端口能连、网页能开。
 
 ```powershell
-curl.exe -s -o NUL -w "%{http_code}`n" http://<IP>:8080/   # 200 → 设备活着，只是 adb 挂了
+curl.exe -s -o NUL -w "%{http_code}`n" http://<IP>:8686/   # 有响应 → 设备活着，只是 adb 挂了
 Test-NetConnection <IP> -Port 5555                          # True → 端口通但无握手 = adbd 卡死
 ```
 
@@ -316,7 +316,7 @@ adb -s <IP>:5555 shell "am start -n com.phicomm.speaker.device/.ui.MainActivity"
 curl -s http://<IP>:8686/api/v1/status
 ```
 
-期望：进程在、`L1 bridge ready, ver=2` 与 `engine attached:`、`l1:true`。
+期望：进程在、`L1 bridge ready, ver=4` 与 `engine attached:`、`l1:true`。
 
 **叫不醒 / 语音无反应**：
 
@@ -337,7 +337,7 @@ adb -s <IP>:5555 shell "cat /proc/asound/card1/pcm0c/sub0/info | grep subdevices
 
 **闹钟**：本地意图「二十分钟后提醒我喝水」不花 token，回「好的，20 分钟后提醒你。」并写入 `GET /api/v1/config` 的 `alarms`（`once:true`）；测试数据用完清掉（§9）。
 
-**免 ADB 日常运维（Web 控制台「05 运维与应用」）**：adbd 极易挂死，优先用控制台——空中 OTA（拖入 `src/l2-app/build/r1brain.apk`，8KB 流式直写 `/data/local/tmp/upload_install.apk`，经回环 ADB `127.0.0.1:5555` 执行 `pm install -r`，自我升级后自动重启 `MainService`，约 2s 刷新）；应用管理强停/卸载（特权 `pm uninstall --user 0 -k`）；深度清理（清 `/data/local/tmp`+`System.gc()`）与特权 `reboot`。
+**控制台运维（Web 控制台设置页「运维中枢」）**：应用管理强停/卸载（特权 `pm uninstall --user 0 -k`）；深度清理（清 `/data/local/tmp`+`System.gc()`）与特权 `reboot`。
 
 ## 9. 测试数据卫生
 

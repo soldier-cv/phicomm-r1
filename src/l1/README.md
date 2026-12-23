@@ -32,8 +32,8 @@ adb pull /system/app/Unisound/Unisound.apk src/l1/vendor/Unisound_original.apk
 ## 构建
 
 ```powershell
-pwsh -File .\l1\build.ps1              # 用 vendor 里的底包构建
-pwsh -File .\l1\build.ps1 -PullBase    # 额外与设备上的原厂包比对 SHA-256
+pwsh -File .\src\l1\build.ps1              # 用 vendor 里的底包构建
+pwsh -File .\src\l1\build.ps1 -PullBase    # 额外与设备上的原厂包比对 SHA-256
 ```
 
 产物：`src/l1/build/r1brain-l1.apk`
@@ -53,20 +53,21 @@ zip 部分（24.9MB / 134 条目）**一个字节都不能动**，否则签名�
 ```
 src/l1/
 ├── src/                         我们的 Java 源码（MIT）
-│   └── com/phicomm/speaker/device/bridge/Bridge.java
-├── src/tools/
+│   └── com/phicomm/speaker/device/bridge/Bridge.java、VoiceDsp.java
+├── tools/
 │   ├── build_janus.py           Janus 容器构造
-│   └── verify_janus.py          容器自检（五道）
+│   ├── verify_janus.py          容器自检（五道）
+│   ├── deploy.ps1               L1 分片部署
+│   └── jars/                    smali / baksmali 及其依赖（入库）
 ├── build.ps1                    一键构建
 ├── vendor/                      原厂底包（需自行准备，不入库）
 ├── .cache/                      反汇编缓存（不入库）
-├── .tools/                      smali / baksmali（不入库）
 └── build/                       产物（不入库）
 ```
 
 ## 准备工具
 
-`.tools/` 里需要 7 个 jar（Maven Central，`repo1.maven.org`）：
+`tools/jars/` 里是 7 个 jar（Maven Central，`repo1.maven.org`）：
 
 ```
 org/smali/baksmali/2.5.2/baksmali-2.5.2.jar

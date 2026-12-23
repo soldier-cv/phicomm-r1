@@ -34,7 +34,7 @@
 ### 1.4 部署纪律
 
 - `adb install` 在此机必卡死，必须用 `adb push` + 设备端 `pm install -r`；安装前显式 `am force-stop com.r1.brain`，避免旧进程内存镜像导致「假成功」。
-- adbd 极易假死，因此部署不依赖 ADB：L2 内置 OTA，从 L3 网页下载安装。
+- adbd 极易假死；但设备自身无法执行 `pm install`（见 `src/docs/27-l2-upgrade.md`），L2 升级仍需由电脑 adb 执行 `push` + 设备端 `pm install -r`。
 - Janus 顶替改 manifest 会让 v1 签名摘要失配，所以 L1 的包名没有选择，只能是 `com.phicomm.speaker.device`。
 
 ### 1.5 三层结构
@@ -43,7 +43,7 @@
 L3 控制面（PC/NAS/浏览器）：配置、日志、部署、升级；静态页面，不装设备上
      ▲ HTTP :8686（带鉴权）
 L2 业务层 com.r1.brain（普通 APK）：对话/LLM/意图/音乐/闹钟/天气/记忆/TTS、
-     自建 ASR 上传、配置原子存储、8686 控制台与 OTA；❌ 不碰麦克风
+     自建 ASR 上传、配置原子存储、8686 控制台与应用管理；❌ 不碰麦克风
      ▲ 定向广播 com.r1.bridge / com.r1.bridge.cmd
 L1 桥层 com.phicomm.speaker.device（Janus 顶替原厂包）：原厂唤醒/本地 ASR/
      录音 tee/灯环/系统模式；只取结果与转发，不做业务；唯一能拿麦的进程
@@ -118,7 +118,7 @@ L1 桥层 com.phicomm.speaker.device（Janus 顶替原厂包）：原厂唤醒/�
 
 | 东西 | 路径 |
 |---|---|
-| L2 数据目录 | `/data/data/com.r1.brain/`（配置存于其 `shared_prefs/r1_config.xml`，实际 SP 名 `r1brain`） |
+| L2 数据目录 | `/data/data/com.r1.brain/`（配置存于其 `shared_prefs/r1brain.xml`，SP 名 `r1brain`） |
 | L2 TTS 缓存 | `/data/data/com.r1.brain/cache/tts`（LRU 40 条） |
 | 原厂底包 | `/system/app/Unisound/Unisound.apk`；构建底包需自行拉取到 `src/l1/vendor/Unisound_original.apk`（不入库），SHA-256 由 `src/l1/build.ps1` 校验 |
 | 现役 L1 | `/data/app/com.phicomm.speaker.device-*/base.apk` |
@@ -282,7 +282,7 @@ L1 = 原厂 APK + 我们的 `Bridge` + 注入补丁。核心 5 处：
 ### 5.5 构建流程
 
 ```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\l1\build.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\src\l1\build.ps1
 # 产物：src/l1/build/r1brain-l1.apk（约 31 MB）
 ```
 
@@ -315,7 +315,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\l1\build.ps1
 
 ```powershell
 # 安装（禁止 adb install）
-adb -s <IP>:5555 push .\l1\build\r1brain-l1.apk /data/local/tmp/r1brain-l1.apk
+adb -s <IP>:5555 push .\src\l1\build\r1brain-l1.apk /data/local/tmp/r1brain-l1.apk
 adb -s <IP>:5555 shell "cd /data/local/tmp && nohup sh -c 'pm install -r /data/local/tmp/r1brain-l1.apk > l1.log 2>&1' >/dev/null 2>&1 &"
 # 等待约 45 秒后：adb -s <IP>:5555 shell "cat /data/local/tmp/l1.log"  期望 Success
 ```

@@ -8,7 +8,7 @@
 >
 > 两边代码保持同步。国内访问和 Release 下载建议走 Gitee；GitHub 上的部分截图在 Gitee 可能不可见，以仓库内文件为准。
 
-控制台与业务逻辑已合入主干，设备状态版本 `v0.6.0`；本次收尾修复记在 `CHANGELOG.md` 的 Unreleased。
+控制台与业务逻辑已合入主干，当前 L2 发布版本 `l2-v0.7.4`（配网 App `provision-v0.1.7`）；版本变更见 `CHANGELOG.md`。
 
 ## 一眼看懂的三层架构
 

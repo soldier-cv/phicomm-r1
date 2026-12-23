@@ -106,7 +106,7 @@ ASR 文本 → IntentRouter 未命中
 
 ```
 浏览器 R1.sendCommand(text)
-  │ POST /api/v1/chat  {text, source, autoSpeak}
+  │ POST /api/v1/chat  {text, source}
   ▼
 HttpServer（:8686，固定 8 线程池）
   │ ① checkToken()：X-Token / Bearer / ?token= / Cookie / body.token
@@ -285,7 +285,7 @@ WeatherService.query(cfg, city, day)
 
 配了 `haUrl` + `haToken` 才生效。`GET /api/states` 把中文设备名匹配到 entity_id（域优先级 light/switch/fan/media_player/scene/script/input_boolean），再 `POST /api/services/homeassistant/turn_on|turn_off` 开关。找不到设备 / 连不上都回明确话术；走局域网 HTTP。
 
-## 7. 灯环链路（唯一一条 L2 → L1 的命令）
+## 7. 灯环链路（L2 → L1 的灯环命令）
 
 ```
 语音「开灯」/ R1.setLight('wakeup') / GET /api/v1/l1/light?mode=wakeup

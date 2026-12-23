@@ -25,7 +25,7 @@
 
 ## 保留
 
-- `.github/workflows/l2-release.yml`：推 `l2-v*` 构建并发布 `r1brain.apk`（GitHub + Gitee）。
+- `.github/workflows/l2-release.yml`：推 `l2-v*` 构建 `r1brain.apk` 并发布到 GitHub Release；Gitee Release 由 Woodpecker（`.woodpecker/gitee-sync.yaml`）同步。
 - `DeviceOps.deviceIp()`：`execShell` 连本机 WiFi IP 而非 127.0.0.1，简单命令（重启、清理等）更可靠。
 - 8686 控制台的 web 上传按钮：保留（上传/落盘可用），但安装受上述限制。
 

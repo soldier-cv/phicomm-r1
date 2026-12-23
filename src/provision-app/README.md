@@ -14,7 +14,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\src\provision-app\build.ps1
 # 指定版本（不传则读 AndroidManifest 的 versionName）
 pwsh -File .\src\provision-app\build.ps1 -Version 0.2.0
 # 指定 签名密钥（CI 用）
-pwsh -File .\src\provision-app\build.ps1 -签名密钥 <path> -StorePass <pwd> -KeyAlias <alias> -KeyPass <pwd>
+pwsh -File .\src\provision-app\build.ps1 -Keystore <path> -StorePass <pwd> -KeyAlias <alias> -KeyPass <pwd>
 ```
 
 产物：`src/provision-app/build/r1provision.apk`，并自动同步到 `一键安装包/apps/r1provision.apk`。
@@ -79,7 +79,7 @@ pwsh -NoProfile -File .\src\provision-app\tools\test-updater.ps1
 ## 发布（GitHub Actions）
 
 推 `provision-v*` tag 触发 `.github/workflows/provision-release.yml`：跑升级逻辑测试 →
-构建 APK → 验签 → 发 GitHub Release（含 `latest.json`）→ 可选同步 Gitee。
+构建 APK → 验签 → 发 GitHub Release（含 `latest.json`）；Gitee Release 由 Woodpecker（`.woodpecker/gitee-sync.yaml`）同步。
 
 ### Gitee 镜像与 1GB 附件配额
 
@@ -106,7 +106,7 @@ CI 必须与本地用**同一把** 签名密钥。换签名 = 已装用户 `INST
 | 名称 | 类型 | 说明 |
 |---|---|---|
 | `R1_SIGN` | Secret | `provision.jks` 的 Base64（单行） |
-| `PROVISION_签名密钥_PASSWORD` | Secret | 密钥库密码 |
+| `PROVISION_KEYSTORE_PASSWORD` | Secret | 密钥库密码 |
 | `PROVISION_KEY_PASSWORD` | Secret | key 密码（通常与上面相同） |
 | `PROVISION_KEY_ALIAS` | Variable | 密钥别名（`r1provision`） |
 | `PROVISION_CERT_SHA256` | Secret | 证书 SHA-256 指纹（CI 验签用） |
