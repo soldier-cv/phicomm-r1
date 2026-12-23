@@ -17,7 +17,7 @@
 | 关键路径 | 播放器 `/system/app/EchoService/EchoService.apk`；四麦配置 `/system/usr/uni_4mic_config/` |
 | 临时目录 | `/data/local/tmp/`（用完即清，勿留大文件） |
 | 语音链数据 | `/data/data/com.phicomm.speaker.device/files/`（`run-as` 可读） |
-| 依赖真源 | ASR 自建网关 `http://<网关IP>:8710`（原厂云知声已下线）；天气和风 Host 优先、`wttr.in` HTTP 兜底 |
+| 依赖真源 | ASR 自建网关 `http://<网关IP>:8710`（原厂云知声已下线；网关已开源：[soldier-cv/asr-gateway](https://github.com/soldier-cv/asr-gateway)）；天气和风 Host 优先、`wttr.in` HTTP 兜底 |
 | 客户交付 | `一键安装包/一键安装.bat` |
 
 **禁止事项**

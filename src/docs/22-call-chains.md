@@ -338,6 +338,8 @@ SpeechEngine → 喇叭
 
 > **原厂云知声云端识别已下线**：云端 `aios-home.hivoice.cn` 域名不解析、恒回 `609`，本地语法只会硬套命令词。语音识别唯一通道是自建 ASR 网关。L2 在 `asrEngine=self` 时忽略原厂的 `ASR_RESULT` / `ASR_WEAK`。
 
+网关源码已开源：[soldier-cv/asr-gateway](https://github.com/soldier-cv/asr-gateway)；网关侧完整对接说明见 [docs/INTEGRATION.md](https://github.com/soldier-cv/asr-gateway/blob/main/docs/INTEGRATION.md)。
+
 | 项 | 当前值 |
 |---|---|
 | 服务地址 | `http://<网关IP>:8720`（局域网；设备走局域网） |
