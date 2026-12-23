@@ -27,14 +27,14 @@
 
 ### 1.3 内存与系统
 
-- 物理内存 490 MB，清理后空闲约 25 MB（平时仅 7~10 MB）。**任何「整段读进内存」的写法都可能直接 OOM**：音频边读边写盘、HTTP 响应体设上限。
+- 物理内存标称 512MB，系统 `/proc/meminfo` 的 MemTotal 约 490 MB（501,444 kB），清理后空闲约 25 MB（平时仅 7~10 MB）。**任何「整段读进内存」的写法都可能直接 OOM**：音频边读边写盘、HTTP 响应体设上限。
 - Android 5.1.1（API 22）、armv7 32 位；无 root（user 版 adbd，`adb root` 无效），禁止写 `/system`。
 - 低版本 Android 根证书不认 Let's Encrypt，`wttr.in` 之类服务必须降级为 HTTP。
 
 ### 1.4 部署纪律
 
 - `adb install` 在此机必卡死，必须用 `adb push` + 设备端 `pm install -r`；安装前显式 `am force-stop com.r1.brain`，避免旧进程内存镜像导致「假成功」。
-- adbd 极易假死；但设备自身无法执行 `pm install`（见 `src/docs/27-l2-upgrade.md`），L2 升级仍需由电脑 adb 执行 `push` + 设备端 `pm install -r`。
+- adbd 极易假死；但设备上的应用无法自己发起 `pm install`（见 `src/docs/27-l2-upgrade.md`），L2 升级仍需由电脑 adb 执行 `push` + 设备端 `pm install -r`。
 - Janus 顶替改 manifest 会让 v1 签名摘要失配，所以 L1 的包名没有选择，只能是 `com.phicomm.speaker.device`。
 
 ### 1.5 三层结构
@@ -87,7 +87,7 @@ L1 桥层 com.phicomm.speaker.device（Janus 顶替原厂包）：原厂唤醒/�
 | 芯片 | Rockchip RK3229，armv7 32 位 |
 | Android | 5.1.1（API 22），构建 `LMY49F release-keys` |
 | ABI | 仅 `armeabi-v7a` |
-| 内存 | 总 490 MB（501,444 kB），空闲 7~10 MB（清理后约 25 MB） |
+| 内存 | 标称 512MB；`/proc/meminfo` 的 MemTotal 约 490 MB（501,444 kB），空闲 7~10 MB（清理后约 25 MB） |
 | 存储 | `/data` 约 708 MB 可用；空间不是瓶颈，内存才是 |
 | 四麦 | `ma4 codec`（card1），`/proc/asound/card1`，环形 4 麦阵列 |
 

@@ -8,7 +8,7 @@
 
 | 项 | 值 |
 |---|---|
-| 硬件 / 系统 | RK3229，armv7；Android 5.1.1（API 22），内存 512MB，可用约 10~25MB |
+| 硬件 / 系统 | RK3229，armv7；Android 5.1.1（API 22），内存标称 512MB（`/proc/meminfo` 的 MemTotal 约 490 MB），可用约 10~25MB |
 | L2 业务 App | `com.r1.brain`，数据 `/data/data/com.r1.brain/`，配置 `shared_prefs/r1brain.xml` |
 | 端口 | L2 HTTP/控制台 `8686`；adbd 调试 `5555` |
 | 控制台 | 桌面 `http://<IP>:8686/desktop/home.html`；移动 `http://<IP>:8686/mobile/home.html` |

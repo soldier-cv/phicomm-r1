@@ -9,7 +9,7 @@
 - 默认分支：`main`
 
 ## 1. 运行环境事实
-- **硬件与系统**：Rockchip RK3229 (armv7 / 32-bit)，Android 5.1.1 (API 22)；物理内存 512MB（可用仅约 10MB ~ 25MB）。
+- **硬件与系统**：Rockchip RK3229 (armv7 / 32-bit)，Android 5.1.1 (API 22)；物理内存标称 512MB，系统 `/proc/meminfo` 的 MemTotal 约 490 MB（501,444 kB）；可用仅约 10MB ~ 25MB。
 - **端口事实**：L2 内嵌轻量 HTTP 服务端口 `8686`（提供 REST API 与 Web 控制台）；设备调试 adbd 端口 `5555`。
 - **路径与文件**：
   - L2 应用包名：`com.r1.brain`，数据目录 `/data/data/com.r1.brain/`。

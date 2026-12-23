@@ -72,9 +72,9 @@ Write-Host (Invoke-Shell "ps | grep -i phicomm")
 Say "MOD 安装记录"
 Write-Host (Invoke-Shell "dumpsys package com.phicomm.speaker.device | grep -iE 'versionName|lastUpdateTime|codePath|signatures'")
 
-Say "配置网页（8080）探测"
+Say "控制台（8686）探测"
 try {
-    $r = Invoke-WebRequest "http://${Ip}:8080/" -TimeoutSec 5 -UseBasicParsing
+    $r = Invoke-WebRequest "http://${Ip}:8686/" -TimeoutSec 5 -UseBasicParsing
     $title = if ($r.Content -match '<title>(.*?)</title>') { $Matches[1] } else { '(无标题)' }
     Write-Host "HTTP $($r.StatusCode) — $title"
 } catch {

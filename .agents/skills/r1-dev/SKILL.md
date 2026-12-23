@@ -269,10 +269,10 @@ $b = [IO.File]::ReadAllBytes("$env:TEMP\capture.wav")
 ### 9.3 拿真音频去问网关，不要猜模型准不准
 
 ```powershell
-curl.exe -s -X POST "http://<网关IP>:8710/asr" -H "Content-Type: audio/wav" --data-binary "@$env:TEMP\v-mix.wav"
+curl.exe -s -X POST "http://<网关IP>:8720/v1/asr/transcribe" -H "X-API-Key: <令牌>" -F "file=@$env:TEMP\v-mix.wav;type=audio/wav"
 ```
 
-同一段音频的实测对照（2026-11-03 22:18 那条）：
+旧的裸 WAV 通路 `http://<网关IP>:8710/asr` 已停用，整合网关只认上面这个接口。同一段音频的实测对照（2026-11-03 22:18 那条，当时走的是旧通路）：
 
 | 输入 | 结果 |
 |---|---|
