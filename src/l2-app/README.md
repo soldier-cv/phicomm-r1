@@ -28,29 +28,9 @@ http://<音箱IP>:8686/
 `http://<音箱IP>:8686/?token=<你设置的令牌>` 打开一次，服务端下发 `r1_token`
 Cookie，之后页面内的 API 请求自动带鉴权。
 
-## 接口（v0.2.0 实际契约）
+## 接口
 
-| 方法 | 路径 | 说明 |
-|---|---|---|
-| GET | `/` | 按 UA 跳转 `/desktop/home.html` 或 `/mobile/home.html` |
-| GET | `/desktop/*.html`、`/mobile/*.html` | 8 个控制台页面 |
-| GET | `/assets/*` | 字体 / 样式 / 前端引擎 |
-| GET | `/api/v1/status` | 在线、运行时长、内存、蓝牙、音量、TTS 状态 |
-| GET / DELETE | `/api/v1/history` | 读取 / 清空最近 50 条对话 |
-| POST | `/api/v1/chat` | `{"text":"..."}` → `{"reply":"...","costMs":n}`，单条 ≤500 字 |
-| GET / POST | `/api/v1/config` | 读 / 写配置（Key 只回 `hasKey`，不回明文） |
-| GET | `/api/v1/music/list` | 本地曲库（5 秒缓存） |
-| GET | `/api/v1/music/lyrics?path=` | 同名 `.lrc` |
-| GET | `/api/v1/player` | 播放器状态 |
-| POST | `/api/v1/player/{play,toggle,pause,stop,next,prev,seek,mode,sleep}` | 播放控制 |
-| POST | `/api/v1/bluetooth` | `{"enabled":true|false}` |
-| GET | `/api/v1/logs` | logcat 最近 50 行（带超时保护） |
-| POST | `/api/v1/tts`、`/api/v1/tts/stop` | 播报 / 停止（未配置 409） |
-| GET | `/api/v1/tts/status` | TTS 状态 |
-| GET / POST | `/api/v1/volume` | 主音量（`{"pct":0-100}` 或 `{"value":n}`） |
-
-设置令牌后，鉴权令牌可放在：`X-Token` 头、`Authorization: Bearer`、`?token=`、`r1_token` Cookie、
-JSON body 的 `token` 字段。
+8686 的静态页面路由、`/api/v1/*` 接口清单、请求 / 响应字段与鉴权方式，统一以 [`src/docs/08-http-api.md`](../docs/08-http-api.md) 为唯一权威契约，本文不再单独维护接口清单。
 
 ```bash
 curl "http://<音箱IP>:8686/api/v1/status?token=xxx"

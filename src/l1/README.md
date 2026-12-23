@@ -82,6 +82,8 @@ org/antlr/antlr-runtime/3.5.2/antlr-runtime-3.5.2.jar
 
 ## 安装与回退
 
+> 设备端安装（push + 设备端 `pm install`）与回退的运维步骤见 [`src/docs/01-architecture.md`](../docs/01-architecture.md) §5.7 和 [`src/docs/20-device-ops.md`](../docs/20-device-ops.md) §3。
+
 ```powershell
 # 安装（会覆盖系统应用，因为签名一致）
 adb install -r src\l1\build\r1brain-l1.apk

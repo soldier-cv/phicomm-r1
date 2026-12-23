@@ -50,6 +50,15 @@ Web 控制台有两套外观（黑金暗色 / 清透轻拟态），同一份 DOM
 | `src/docs/04-ui.md` | 界面结构、设计令牌与页面落点（实现以 `src/web/` 为准） |
 | `CHANGELOG.md` | 版本变更记录 |
 | `THIRD-PARTY-NOTICES.md` | 许可与第三方声明 |
+| `src/docs/26-provision-app.md` | 配网助手（手机 App）设计、原厂配网协议逆向证据与决策 |
+| `src/docs/27-l2-upgrade.md` | 音箱端无法自主升级的评估与结论、手动升级方式，以及配网 App 升级的验收记录 |
+| `src/l1/README.md` | L1 桥：底包准备、构建工具、打包原理、安装与回退入口 |
+| `src/l2-app/README.md` | L2 业务 App：功能、访问、编译、调试广播与文件职责（接口以 `08-http-api.md` 为准） |
+| `src/provision-app/README.md` | 配网 App：构建、使用向导、自动升级、发布与签名配置 |
+| `src/web/README.md` | 控制台前端：目录、构建 / 自检、双主题约定 |
+| `src/tools/play-probe/README.md` | 出声 / 定时探针的结论与用法 |
+| `src/tools/probe-app/README.md` | 麦克风探针（实验用，装完即卸）的结论、构建与运行 |
+| `artifacts/README.md` | 本地中间产物目录的用途（不进 git） |
 
 `CLAUDE.md` 只是指向 `AGENTS.md` 的入口；`.agents/skills/r1-dev/SKILL.md` 是开发技能手册。
 

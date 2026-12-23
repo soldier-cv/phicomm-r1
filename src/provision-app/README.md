@@ -74,6 +74,8 @@ App 内置检查更新（`Updater.java`）：
 pwsh -NoProfile -File .\src\provision-app\tools\test-updater.ps1
 ```
 
+镜像清单权威源复核的改动与验收记录（含尚未测试的真机覆盖安装）见 [`src/docs/27-l2-upgrade.md`](../docs/27-l2-upgrade.md#配网应用升级镜像清单权威源复核)。
+
 ## 发布（GitHub Actions）
 
 推 `provision-v*` tag 触发 `.github/workflows/provision-release.yml`：跑升级逻辑测试 →

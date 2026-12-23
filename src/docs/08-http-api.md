@@ -27,6 +27,20 @@
 - **局域网（现役）**：手机/电脑浏览器 → `http://<音箱IP>:8686/api/v1/...` → L2；需要 L1 能力时 L2 再经桥消息调用 L1。IP 已绑 MAC，断电重启后地址不变。
 - **远程（延后，未实现）**：在家用一台同时接入 ZeroTier 与局域网的跳板机做反向代理 + 二次鉴权，转发到 L2:8686；音箱不装 ZeroTier（Android 5.1 / armv7，内存不足）。L2 不感知远程入口，只认本地 8686。
 
+## 静态页面路由
+
+静态页面与资源不需要令牌。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/`、`/index.html` | 按 UA 302 跳转到 `/desktop/home.html` 或 `/mobile/home.html`，保留查询串（如 `?token=`） |
+| GET | `/desktop/*.html` | 桌面端 4 个控制台页面（home / chat / music / settings）；手机 UA 访问时 302 跳到同名移动页，带 `?view=desktop` 可强制留在桌面页 |
+| GET | `/mobile/*.html` | 移动端 4 个控制台页面 |
+| GET | `/assets/*` | 字体、样式与前端引擎脚本 |
+| GET | `/favicon.ico` | 站点图标；根路径没有时回落到 `assets/favicon.ico` |
+
+不带目录的 `/<页面>.html` 按 UA 取 `desktop/` 或 `mobile/` 下的同名页面。
+
 ## 接口清单（`/api/v1/*`）
 
 | 方法 | 路径 | 作用 |
