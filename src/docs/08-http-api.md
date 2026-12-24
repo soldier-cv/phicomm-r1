@@ -75,7 +75,7 @@
 | GET | `/api/v1/l1/light/state` | 最近一次灯环指令与回执 |
 | GET | `/api/v1/logs` | 本应用 logcat（`?lines=20~400`，默认 200 行，单条 ≤ 1500 字） |
 | GET | `/api/v1/apps` | 已安装应用与运行状态 |
-| POST | `/api/v1/apps/install` | 分块上传 APK 并静默安装 / 自升级 |
+| POST | `/api/v1/apps/install` | 分块上传 APK（上传/落盘可用；随后的设备端安装受限制，见 `src/docs/27-l2-upgrade.md`） |
 | POST | `/api/v1/apps/uninstall` | 静默卸载（禁止卸载本核心服务） |
 | POST | `/api/v1/apps/stop` | 强行停止指定应用 |
 | POST | `/api/v1/system/reboot` | 重启音箱 |
@@ -137,7 +137,7 @@
 | GET | `/l1/light/state` | — | `L1Bridge.stateJson(ambient)` |
 | GET | `/logs` | `?lines=` | `{ok,logs:[{time,level,tag,msg}],busy?}` |
 | GET | `/apps` | — | `{ok,apps:[{packageName,name,versionName,versionCode,isSystem,isRunning,sizeBytes,sizeMb}]}` |
-| POST | `/apps/install` | 二进制分块 `?offset=&total=`（单块 ≤ 8MB） | `{ok,offset,total,install?}`；写到应用可写目录（非 `/data/local/tmp`），最后一块落盘后回环 ADB 静默 `pm install -r`，自升级自动重启服务；单块中断可重传 |
+| POST | `/apps/install` | 二进制分块 `?offset=&total=`（单块 ≤ 8MB） | `{ok,offset,total,install?}`；写到应用可写目录（非 `/data/local/tmp`），最后一块落盘后会尝试回环 ADB `pm install -r`，但设备自身发起的连接不能执行 `pm install`（`create_subproc not support`），安装会失败并返回 500；上传/落盘可用，安装仍需电脑 adb 执行，见 `src/docs/27-l2-upgrade.md`；单块中断可重传 |
 | POST | `/apps/uninstall` | `{package}` | `{ok,package,error?}` |
 | POST | `/apps/stop` | `{package}` | `{ok,package}` |
 | POST | `/system/reboot` | — | `{ok,message}`；延迟 800ms 执行 |
