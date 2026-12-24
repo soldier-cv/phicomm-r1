@@ -803,7 +803,7 @@ function getMobileSettings() {
         <input type="file" id="mApkFileInput" accept=".apk" class="hidden">
         <button onclick="document.getElementById('mApkFileInput').click()" class="w-full py-2.5 rounded-2xl border border-dashed border-primary/35 hover:border-primary/60 bg-surface-container-lowest/80 text-primary font-label-xs text-label-xs font-mono flex items-center justify-center gap-2 active:scale-95">
           <span class="material-symbols-outlined text-primary text-[18px]">&#xE5D8;</span>
-          <span>安装应用</span>
+          <span>上传应用</span>
         </button>
         <div id="mApkUploadProgress" style="display:none" class="flex-col gap-1 p-2 rounded-xl bg-surface-container-lowest border border-primary/30">
           <span id="mApkProgressText" class="font-mono text-[10px] text-primary">正在流式上传...</span>

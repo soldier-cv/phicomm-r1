@@ -317,7 +317,7 @@ public class DeviceOps {
     }
 
     /**
-     * 静默安装指定路径的 APK 文件（若是当前应用则标记 selfUpdate 并自动重启服务）。
+     * 尝试安装指定路径的 APK。设备自身发起的连接不能执行 pm install（create_subproc not support），这里会失败；安装仍需电脑 adb。
      */
     public static JSONObject installApk(Context ctx, File apkFile) {
         JSONObject res = new JSONObject();

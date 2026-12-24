@@ -83,7 +83,7 @@ import java.util.regex.Pattern;
  *   GET  /api/v1/tts/status      → 查询 TTS 引擎状态
  *   GET/POST /api/v1/volume      → 读取或调节音箱硬件 STREAM_MUSIC 主音量
  *   GET  /api/v1/apps            → 获取音箱已安装应用列表及运行状态
- *   POST /api/v1/apps/install    → 极低内存流式上传 APK 并通过回环 ADB 静默安装/OTA自我升级
+ *   POST /api/v1/apps/install    → 极低内存流式上传 APK；随后尝试设备端安装，但设备自身发起的连接不能执行 pm install，安装仍需电脑 adb
  *   POST /api/v1/apps/uninstall  → 静默卸载指定应用 (pm uninstall)
  *   POST /api/v1/apps/stop       → 强行停止指定应用 (am force-stop)
  *   POST /api/v1/system/reboot   → 重启斐讯 R1 音箱系统

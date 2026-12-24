@@ -1,11 +1,11 @@
-# 分块上传 APK 到音箱并触发安装（不依赖 adb）
+# 分块上传 APK 到音箱。上传和落盘可用，但设备自身发起的安装会失败，装包仍需电脑 adb。
 #
 # 背景：PC 到音箱这条链路只有 20~50KB/s，一次性传 30MB 必然被读超时打断。
 # 协议：POST /api/v1/apps/install?token=..&offset=N&total=T
-#       服务端按 offset 落盘，最后一块到达后自动 pm install。
+#       服务端按 offset 落盘，最后一块到达后会尝试 pm install，但设备自身发起的连接不能执行它。
 #
 # 用法：
-#   pwsh -File .\tools\upload-apk.ps1 -Apk .\l1\build\r1brain-l1.apk -Token 7ae2577bf4014f0a
+#   pwsh -File .\src\tools\upload-apk.ps1 -Apk .\src\l1\build\r1brain-l1.apk -Token <令牌>
 #
 # @author xudong.hua,deepseek
 # @since 2026-10-30 23:30 星期五
