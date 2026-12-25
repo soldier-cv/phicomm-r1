@@ -26,7 +26,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
           # 必须取 tag：发版说明取自 tag 附注消息，且 tag 触发时 github.sha 是 tag 对象。
