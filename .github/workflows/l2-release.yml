@@ -195,7 +195,7 @@ jobs:
 
       - name: Upload build artifact (manual run)
         if: ${{ github.ref_type != 'tag' }}
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: r1brain-v${{ steps.ver.outputs.version }}
           path: src/l2-app/build/r1brain.apk
