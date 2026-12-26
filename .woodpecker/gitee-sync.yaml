@@ -44,9 +44,11 @@ steps:
       HTTP_PROXY: http://172.17.0.1:7897
       NO_PROXY: localhost,127.0.0.1,172.17.0.1,gitee.com,foruda.gitee.com
     commands:
+      # python3 是清单 URL 改写的硬依赖（脚本用 python 精确替换 JSON 里的 URL）；
+      # alpine 默认不带，缺了会在有 latest*.json 的项目上 exit 127。
       # dl-cdn.alpinelinux.org 在本机常不可达，换阿里云源
       - sed -i 's|dl-cdn.alpinelinux.org|mirrors.aliyun.com|g' /etc/apk/repositories
-      - apk add --no-cache bash curl jq git github-cli
+      - apk add --no-cache bash curl jq git github-cli python3
       - export GH_TOKEN="$$(tr -d '\r\n' < /host-secrets/gh-token)"
       # tag 事件：CI_COMMIT_TAG；manual：页面变量 tag/deploy_tag（大小写都认）
       - >-
