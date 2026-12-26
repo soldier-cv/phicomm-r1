@@ -5,6 +5,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- **页面构建会丢掉 favicon.svg 引用**：`feat(brand)` 只把 SVG 图标链接补进了生成后的页面，桌面端与移动端布局模板没有同步，`build-pages.js` 重新生成（L2 打包时会执行）后 8 个页面的 `favicon.svg` 链接都会消失。现已补进 `layout-desktop.js` 与 `layout-mobile.js`，重新生成后链接保留，且桌面首页原先指向 `/favicon.svg` 的写法统一为 `../assets/favicon.svg`。
+
 ## [L2 v0.7.4] - 2026-12-13
 
 ### Changed

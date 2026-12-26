@@ -38,6 +38,7 @@ module.exports = function renderMobileLayout(activePage, pageTitle, mainContentH
   <meta content="mobile_tab" name="shell-type">
   <meta content="#111316" name="theme-color">
   <link rel="icon" type="image/x-icon" href="../assets/favicon.ico">
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg">
   <link rel="apple-touch-icon" href="../assets/apple-touch-icon.png">
   <title>R1 · ${pageTitle}</title>
   <link rel="stylesheet" href="../assets/fonts.css?v=0.7.0">
